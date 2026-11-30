@@ -89,7 +89,7 @@ object PdfExtras {
                             ""
                         }
                     }
-                    result += Comment(index, annotation.titleText.orEmpty().trim(), text, quote)
+                    result += Comment(index, annotation.titlePopup.orEmpty().trim(), text, quote)
                 }
             }
             result
