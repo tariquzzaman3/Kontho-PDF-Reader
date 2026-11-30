@@ -63,6 +63,12 @@ class EpubBook private constructor(
         return zip.getInputStream(entry).use { it.readBytes() }
     }
 
+    /** Size of an entry in the book (0 when unknown); used to plan which chapters to show together. */
+    fun sizeOf(path: String): Long {
+        val real = entryNames[path.lowercase(Locale.ROOT)] ?: return 0L
+        return zip.getEntry(real)?.size?.coerceAtLeast(0L) ?: 0L
+    }
+
     fun mimeOf(path: String): String {
         mediaTypes[path]?.let { return it }
         val extension = path.substringAfterLast('.', "").lowercase(Locale.ROOT)

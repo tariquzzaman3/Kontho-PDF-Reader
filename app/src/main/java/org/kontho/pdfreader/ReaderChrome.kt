@@ -167,6 +167,10 @@ class ReaderChrome(
 
         row.background = glass(26)
         row.elevation = dp(8).toFloat()
+        row.setOnLongClickListener {
+            editButtons()
+            true
+        }
         row.setPadding(dp(8), dp(4), dp(8), dp(4))
         rebuildRow()
         root.addView(row, FrameLayout.LayoutParams(
@@ -202,6 +206,10 @@ class ReaderChrome(
                     refresh()
                     keepVisible()
                 }
+                setOnLongClickListener {
+                    editButtons()
+                    true
+                }
                 Ui.pressable(this, 0.9f)
             }
             row.addView(holder, LinearLayout.LayoutParams(dp(48), dp(44)))
@@ -209,6 +217,15 @@ class ReaderChrome(
         }
         row.visibility = if (wanted.isEmpty() || !shown) View.GONE else View.VISIBLE
         refresh()
+    }
+
+    /** Opens the pop-up for choosing the bottom-row buttons, then redraws the row. */
+    fun editButtons() {
+        pauseHide()
+        ReaderControls.showButtonEditorDialog(activity) {
+            rebuildRow()
+            keepVisible()
+        }
     }
 
     /** Re-tints buttons that are "on" (for example while reading aloud). */

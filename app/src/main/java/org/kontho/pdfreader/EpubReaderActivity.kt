@@ -51,9 +51,12 @@ class EpubReaderActivity : ComponentActivity() {
     private var bookKey = ""
     private var bookName = ""
     private var bookUri: Uri? = null
+    /** The chapter being read now (worked out from how far down the page you are). */
     private var chapter = 0
+    private var sizes: List<Long> = emptyList()
+    private var pageWindow: IntRange = 0..0
+    private var continuous = true
     private var pendingRatio: Float? = null
-    private var pendingFragment: String? = null
     private var textZoom = 110
     private var horizontal = false
 
@@ -73,6 +76,8 @@ class EpubReaderActivity : ComponentActivity() {
     private var narrationIndex = 0
     private var narrationRun = 0
     private var narrateWhenLoaded = false
+    private var narrationChapter = 0
+    private var narrationNextChapter: Int? = null
     private var neuralActive = false
 
     private fun tr(en: String, bn: String): String = if (Ui.isBangla(this)) bn else en
@@ -93,6 +98,7 @@ class EpubReaderActivity : ComponentActivity() {
         bookUri = uri
         bookKey = BookFormats.key(uri)
         textZoom = prefs.getInt("epub_zoom", 110)
+        continuous = prefs.getBoolean("epub_continuous", true)
         horizontal = (prefs.getString("epub_direction_$bookKey", null)
             ?: prefs.getString("epub_direction", "vertical")) == "horizontal"
 
@@ -200,6 +206,7 @@ class EpubReaderActivity : ComponentActivity() {
         buildChrome()
         applyInsets()
 
+        sizes = opened.spine.map { opened.sizeOf(it) }
         val saved = prefs.getString("epub_pos_$bookKey", null)
         var startChapter = 0
         var ratio: Float? = null
@@ -207,20 +214,44 @@ class EpubReaderActivity : ComponentActivity() {
             startChapter = parts.getOrNull(0)?.toIntOrNull() ?: 0
             ratio = parts.getOrNull(1)?.toFloatOrNull()
         }
-        openChapter(startChapter.coerceIn(0, opened.spine.size - 1), ratio, null)
+        openWindow(startChapter.coerceIn(0, opened.spine.size - 1), ratio, null)
         chrome.show()
     }
 
-    private fun urlFor(path: String): String =
-        "https://$HOST/" + path.split('/').joinToString("/") { Uri.encode(it) }
+    private fun windowUrl(range: IntRange) = "https://$HOST/$WINDOW_PREFIX${range.first}-${range.last}.html"
 
-    private fun openChapter(index: Int, ratio: Float?, fragment: String?) {
+    /**
+     * Shows the chapters from [start] on as one continuous page (or just that chapter when continuous scrolling is
+     * off). [ratio] is a position down the page to return to; [fragment] is an anchor to jump to.
+     */
+    private fun openWindow(start: Int, ratio: Float?, fragment: String?) {
         val opened = book ?: return
-        chapter = index.coerceIn(0, opened.spine.size - 1)
+        pageWindow = EpubWindow.range(sizes, start.coerceIn(0, opened.spine.size - 1), continuous)
+        loadWindow(ratio, fragment)
+    }
+
+    /** Shows the chapters that end at [end]; used when scrolling back above the first chapter on the page. */
+    private fun openWindowEndingAt(end: Int) {
+        pageWindow = EpubWindow.rangeEndingAt(sizes, end, continuous)
+        loadWindow(null, "kontho-end")
+    }
+
+    private fun loadWindow(ratio: Float?, fragment: String?) {
         pendingRatio = ratio
-        pendingFragment = fragment
-        web.loadUrl(urlFor(opened.spine[chapter]))
-        updateChapterLabel()
+        chapter = EpubWindow.chapterAt(sizes, pageWindow, ratio ?: 0f)
+        web.loadUrl(windowUrl(pageWindow) + if (fragment != null && ratio == null) "#$fragment" else "")
+    }
+
+    /** Goes to a chapter: a jump inside the page when it is already there, otherwise a new pageWindow starts at it. */
+    private fun goToChapter(index: Int, fragment: String? = null) {
+        val opened = book ?: return
+        val target = index.coerceIn(0, opened.spine.size - 1)
+        if (target in pageWindow) {
+            chapter = target
+            web.loadUrl(windowUrl(pageWindow) + "#" + (fragment ?: EpubWindow.chapterAnchor(target)))
+        } else {
+            openWindow(target, null, fragment ?: EpubWindow.chapterAnchor(target))
+        }
     }
 
     private fun readerClient() = object : WebViewClient() {
@@ -233,27 +264,35 @@ class EpubReaderActivity : ComponentActivity() {
                 return blocked()
             }
             val opened = book ?: return blocked()
+            if (path.startsWith(WINDOW_PREFIX)) {
+                val numbers = path.removePrefix(WINDOW_PREFIX).removeSuffix(".html").split('-')
+                val first = numbers.getOrNull(0)?.toIntOrNull() ?: return blocked()
+                val last = numbers.getOrNull(1)?.toIntOrNull() ?: return blocked()
+                if (first < 0 || last < first || last >= opened.spine.size) return blocked()
+                val chapters = (first..last).mapNotNull { index ->
+                    val chapterPath = opened.spine[index]
+                    opened.read(chapterPath)?.let { EpubWindow.Chapter(index, chapterPath, String(it, Charsets.UTF_8)) }
+                }
+                val combined = EpubWindow.combine(chapters, opened.spine, HOST, windowUrl(first..last))
+                return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(styled(combined.toByteArray(Charsets.UTF_8))))
+            }
             val bytes = opened.read(path) ?: return WebResourceResponse(
                 "text/plain", "UTF-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0))
             )
             val mime = opened.mimeOf(path)
-            return if (mime.contains("html")) {
-                WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(styled(bytes)))
-            } else {
-                WebResourceResponse(mime, null, ByteArrayInputStream(bytes))
-            }
+            return WebResourceResponse(mime, null, ByteArrayInputStream(bytes))
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
             if (url.host == HOST) {
                 val path = URLDecoder.decode((url.encodedPath ?: "").removePrefix("/").replace("+", "%2B"), "UTF-8")
+                // A jump inside the page being shown: let the page scroll to it.
+                if (path.startsWith(WINDOW_PREFIX)) return false
                 val index = book?.spine?.indexOf(path) ?: -1
                 if (index >= 0) {
-                    chapter = index
-                    pendingRatio = null
-                    pendingFragment = url.fragment
-                    updateChapterLabel()
+                    goToChapter(index, url.fragment)
+                    return true
                 }
                 return false
             }
@@ -268,15 +307,12 @@ class EpubReaderActivity : ComponentActivity() {
 
         override fun onPageFinished(view: WebView, url: String?) {
             val ratio = pendingRatio
-            val fragment = pendingFragment
             pendingRatio = null
-            pendingFragment = null
             view.postDelayed({
                 if (ratio != null) scrollToRatio(ratio)
-                else if (fragment != null && url != null && !url.contains('#') && !horizontal) view.loadUrl("$url#$fragment")
                 if (narrateWhenLoaded) {
                     narrateWhenLoaded = false
-                    startNarration(fromStart = true)
+                    startNarration(fromStart = true, chapterOverride = narrationNextChapter)
                 }
             }, 180)
         }
@@ -290,7 +326,13 @@ class EpubReaderActivity : ComponentActivity() {
     private fun styled(bytes: ByteArray): ByteArray {
         val c = ReaderTheme.textColors(this)
         fun hex(color: Int) = String.format("#%06X", color and 0xFFFFFF)
-        val layout = if (horizontal) {
+        val sectionCss = if (horizontal) {
+            "section[data-ch]+section[data-ch]{break-before:column!important;}"
+        } else {
+            "section[data-ch]+section[data-ch]{margin-top:2.2em!important;padding-top:1.4em!important;" +
+                "border-top:1px solid rgba(128,128,128,0.35)!important;}"
+        }
+        val layout = sectionCss + if (horizontal) {
             "html{overflow:hidden!important;height:100%!important;}" +
                 "body{height:100vh!important;box-sizing:border-box!important;margin:0!important;" +
                 "padding:18px 20px!important;column-width:calc(100vw - 40px)!important;column-gap:40px!important;" +
@@ -357,8 +399,8 @@ class EpubReaderActivity : ComponentActivity() {
             val range = (web.horizontalRange() - web.width).coerceAtLeast(0)
             val target = web.scrollX + direction * web.width
             when {
-                target < 0 && web.scrollX <= 0 -> if (chapter > 0) openChapter(chapter - 1, 1f, null)
-                target > range && web.scrollX >= range - 2 -> if (chapter < opened.spine.size - 1) openChapter(chapter + 1, 0f, null)
+                target < 0 && web.scrollX <= 0 -> previousWindow()
+                target > range && web.scrollX >= range - 2 -> nextWindow()
                 else -> web.scrollTo(target.coerceIn(0, range), 0)
             }
         } else {
@@ -366,11 +408,40 @@ class EpubReaderActivity : ComponentActivity() {
             val step = (web.height * 0.88f).toInt()
             val target = web.scrollY + direction * step
             when {
-                direction < 0 && web.scrollY <= 0 -> if (chapter > 0) openChapter(chapter - 1, 1f, null)
-                direction > 0 && web.scrollY >= range - 2 -> if (chapter < opened.spine.size - 1) openChapter(chapter + 1, 0f, null)
+                direction < 0 && web.scrollY <= 0 -> previousWindow()
+                direction > 0 && web.scrollY >= range - 2 -> nextWindow()
                 else -> web.scrollTo(0, target.coerceIn(0, range))
             }
         }
+    }
+
+    /** The chapter on screen now, judged from how far down the page you are. */
+    private fun currentChapter(): Int {
+        if (book == null || !::web.isInitialized) return chapter
+        chapter = EpubWindow.chapterAt(sizes, pageWindow, position())
+        return chapter
+    }
+
+    private fun toggleContinuous() {
+        val here = currentChapter()
+        continuous = !continuous
+        prefs.edit().putBoolean("epub_continuous", continuous).apply()
+        toast(
+            if (continuous) tr("Continuous scrolling is on: chapters flow into each other.", "নিরবচ্ছিন্ন স্ক্রল চালু: অধ্যায়গুলো একটার পর একটা চলবে।")
+            else tr("Continuous scrolling is off: one chapter at a time.", "নিরবচ্ছিন্ন স্ক্রল বন্ধ: একবারে একটি অধ্যায়।")
+        )
+        openWindow(here, null, EpubWindow.chapterAnchor(here))
+    }
+
+    /** Past the last chapter on the page: carry on with the next ones. */
+    private fun nextWindow() {
+        val opened = book ?: return
+        if (pageWindow.last < opened.spine.size - 1) openWindow(pageWindow.last + 1, null, null)
+    }
+
+    /** Above the first chapter on the page: bring in the ones before it. */
+    private fun previousWindow() {
+        if (pageWindow.first > 0) openWindowEndingAt(pageWindow.first - 1)
     }
 
     // ---------------------------------------------------------------- chrome
@@ -432,7 +503,7 @@ class EpubReaderActivity : ComponentActivity() {
 
     private fun reloadHere() {
         if (book == null) return
-        openChapter(chapter, position(), null)
+        openWindow(pageWindow.first, position(), null)
     }
 
     private fun showMenu() {
@@ -440,6 +511,8 @@ class EpubReaderActivity : ComponentActivity() {
         val items = ArrayList<Pair<String, () -> Unit>>()
         items += tr("Scroll direction…", "স্ক্রলের দিক…") to { showDirectionDialog() }
         items += tr("Reading colours…", "পড়ার রং…") to { showTheme() }
+        items += (if (continuous) tr("Continuous scrolling: On", "নিরবচ্ছিন্ন স্ক্রল: চালু")
+            else tr("Continuous scrolling: Off", "নিরবচ্ছিন্ন স্ক্রল: বন্ধ")) to { toggleContinuous() }
         items += tr("Text size…", "লেখার আকার…") to { showTextDialog() }
         items += tr("Contents", "সূচিপত্র") to { showContents() }
         items += (if (narrating) tr("Stop reading aloud", "পড়া বন্ধ করুন") else tr("Read aloud", "পড়ে শোনান")) to {
@@ -480,7 +553,7 @@ class EpubReaderActivity : ComponentActivity() {
                 if (wantHorizontal != horizontal) {
                     val ratio = position()
                     horizontal = wantHorizontal
-                    openChapter(chapter, ratio, null)
+                    openWindow(pageWindow.first, ratio, null)
                 }
                 chrome.keepVisible()
             }
@@ -496,18 +569,19 @@ class EpubReaderActivity : ComponentActivity() {
             val titles = opened.spine.mapIndexed { i, _ -> tr("Section ${i + 1}", "অংশ ${i + 1}") }.toTypedArray()
             KDialog(this)
                 .setTitle(tr("Contents", "সূচিপত্র"))
-                .setSingleChoiceItems(titles, chapter) { _, which -> openChapter(which, null, null) }
+                .setSingleChoiceItems(titles, currentChapter()) { _, which -> goToChapter(which) }
                 .setNegativeButton(tr("Close", "বন্ধ")) { _, _ -> chrome.keepVisible() }
                 .show()
             return
         }
-        val current = entries.indexOfLast { opened.spine.indexOf(it.path) in 0..chapter }.coerceAtLeast(0)
+        val here = currentChapter()
+        val current = entries.indexOfLast { opened.spine.indexOf(it.path) in 0..here }.coerceAtLeast(0)
         KDialog(this)
             .setTitle(tr("Contents", "সূচিপত্র"))
             .setSingleChoiceItems(entries.map { it.title }.toTypedArray(), current) { _, which ->
                 val entry = entries[which]
                 val index = opened.spine.indexOf(entry.path)
-                if (index >= 0) openChapter(index, null, entry.fragment)
+                if (index >= 0) goToChapter(index, entry.fragment)
             }
             .setNegativeButton(tr("Close", "বন্ধ")) { _, _ -> chrome.keepVisible() }
             .show()
@@ -515,35 +589,23 @@ class EpubReaderActivity : ComponentActivity() {
 
     private fun showTextDialog() {
         chrome.pauseHide()
-        val sizeLabel = Ui.text(this, tr("Text size: $textZoom%", "লেখার আকার: $textZoom%"), 14.5f, palette.text)
-        val slider = SeekBar(this).apply {
-            max = 14
-            progress = ((textZoom - 80) / 10).coerceIn(0, 14)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-                    textZoom = 80 + value * 10
-                    sizeLabel.text = tr("Text size: $textZoom%", "লেখার আকার: $textZoom%")
-                    if (fromUser) web.settings.textZoom = textZoom
-                }
-
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                    prefs.edit().putInt("epub_zoom", textZoom).apply()
-                    // Sideways pages must be laid out again for the new size, keeping the place.
-                    if (horizontal) reloadHere()
-                }
-            })
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, dp(10))
-            addView(sizeLabel)
-            addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val editor = ReaderControls.percentEditor(
+            this, palette, tr("Text size", "লেখার আকার"), 50, 300, 10, textZoom
+        ) { percent ->
+            if (percent != textZoom) {
+                textZoom = percent
+                prefs.edit().putInt("epub_zoom", textZoom).apply()
+                web.settings.textZoom = textZoom
+                // Sideways pages must be laid out again for the new size, keeping the place.
+                if (horizontal) reloadHere()
+            }
         }
         KDialog(this)
             .setTitle(tr("Text size", "লেখার আকার"))
-            .setView(box)
+            .setMessage(tr("Drag the slider, tap − or +, or type a number.", "স্লাইডার টানুন, − বা + চাপুন, অথবা সংখ্যা লিখুন।"))
+            .setView(editor)
             .setPositiveButton(tr("Done", "শেষ")) { _, _ -> chrome.keepVisible() }
+            .setOnCancelListener { chrome.keepVisible() }
             .show()
     }
 
@@ -572,15 +634,17 @@ class EpubReaderActivity : ComponentActivity() {
     }
 
     /** Reads the current chapter, starting near where you are in it (or from its top). */
-    private fun startNarration(fromStart: Boolean) {
+    private fun startNarration(fromStart: Boolean, chapterOverride: Int? = null) {
         val opened = book ?: return
-        val html = opened.read(opened.spine[chapter])?.let { String(it, Charsets.UTF_8) }.orEmpty()
+        val reading = (chapterOverride ?: currentChapter()).coerceIn(0, opened.spine.size - 1)
+        narrationChapter = reading
+        val html = opened.read(opened.spine[reading])?.let { String(it, Charsets.UTF_8) }.orEmpty()
         val segments = EpubText.paragraphs(html)
         if (segments.isEmpty()) {
             // Picture-only chapter: move on while reading, otherwise say so.
-            if (narrating && chapter < opened.spine.size - 1) {
-                narrateWhenLoaded = true
-                openChapter(chapter + 1, 0f, null)
+            if (narrating && reading < opened.spine.size - 1) {
+                narrating = true
+                continueWithChapter(reading + 1)
             } else {
                 narrating = false
                 toast(tr("There is no text to read in this chapter.", "এই অধ্যায়ে পড়ার মতো লেখা নেই।"))
@@ -592,7 +656,12 @@ class EpubReaderActivity : ComponentActivity() {
         neuralActive = engine != VoiceEngines.SYSTEM && VoiceEngines.hasBangla(text) && VoiceEngines.isReady(this, engine)
         if (!neuralActive && !ensureSpeech()) return
         narrationSegments = segments
-        narrationIndex = if (fromStart) 0 else (position() * segments.size).toInt().coerceIn(0, segments.size - 1)
+        // Start near where you are: how far down this chapter the screen is, judged from the chapter's share of the page.
+        val chapterStart = EpubWindow.startRatio(sizes, pageWindow, reading)
+        val chapterShare = (EpubWindow.startRatio(sizes, pageWindow, reading + 1) - chapterStart).coerceAtLeast(0.0001f)
+        val within = ((position() - chapterStart) / chapterShare).coerceIn(0f, 1f)
+        narrationIndex = if (fromStart || chapterOverride != null || reading !in pageWindow) 0
+            else (within * segments.size).toInt().coerceIn(0, segments.size - 1)
         narrating = true
         narrationPaused = false
         speakFrom(narrationIndex)
@@ -669,12 +738,24 @@ class EpubReaderActivity : ComponentActivity() {
 
     private fun onChapterNarrated() {
         val opened = book ?: return
-        if (narrating && !narrationPaused && chapter < opened.spine.size - 1) {
-            narrateWhenLoaded = true
-            openChapter(chapter + 1, 0f, null)
+        if (narrating && !narrationPaused && narrationChapter < opened.spine.size - 1) {
+            continueWithChapter(narrationChapter + 1)
         } else {
             narrating = false
             chrome.refresh()
+        }
+    }
+
+    /** Moves the page to the next chapter and keeps reading aloud from its start. */
+    private fun continueWithChapter(next: Int) {
+        if (next in pageWindow) {
+            chapter = next
+            web.loadUrl(windowUrl(pageWindow) + "#" + EpubWindow.chapterAnchor(next))
+            startNarration(fromStart = true, chapterOverride = next)
+        } else {
+            narrationNextChapter = next
+            narrateWhenLoaded = true
+            openWindow(next, null, EpubWindow.chapterAnchor(next))
         }
     }
 
@@ -715,7 +796,7 @@ class EpubReaderActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         if (book != null && ::web.isInitialized) {
-            prefs.edit().putString("epub_pos_$bookKey", "$chapter:${position()}").apply()
+            prefs.edit().putString("epub_pos_$bookKey", "${pageWindow.first}:${position()}").apply()
         }
         if (narrating && !narrationPaused) pauseNarration()
     }
@@ -739,5 +820,6 @@ class EpubReaderActivity : ComponentActivity() {
 
     companion object {
         private const val HOST = "kontho-epub.local"
+        private const val WINDOW_PREFIX = "__book__/"
     }
 }
