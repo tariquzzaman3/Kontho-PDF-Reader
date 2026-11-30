@@ -186,7 +186,7 @@ class ComicReaderActivity : ComponentActivity() {
     private fun toggleKeepAwake() {
         val on = KeepAwake.toggle(this)
         KeepAwake.apply(window, this)
-        toast(KeepAwake.message(this, on))
+        android.widget.Toast.makeText(this, KeepAwake.message(this, on), android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun buildChrome(count: Int) {
