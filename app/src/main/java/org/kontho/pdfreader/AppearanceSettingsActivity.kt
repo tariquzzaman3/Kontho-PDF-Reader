@@ -68,6 +68,7 @@ class AppearanceSettingsActivity : ComponentActivity() {
         buildThemeCard()
         buildColorCard()
         buildLayoutCard()
+        buildReaderCard()
 
         val scroll = ScrollView(this).apply {
             clipToPadding = false
@@ -219,6 +220,35 @@ class AppearanceSettingsActivity : ComponentActivity() {
     }
 
     // ---- library layout and columns
+
+    private fun buildReaderCard() {
+        val outer = card(
+            t("Reader", "রিডার"),
+            t("Reading colours and buttons are the same in PDF, EPUB and comic readers.", "PDF, EPUB ও কমিক রিডারে পড়ার রং ও বোতাম একই থাকে।")
+        )
+        val current = ReaderTheme.current(this)
+        val chips = ReaderTheme.ALL.map { theme ->
+            chip(ReaderTheme.label(this, theme), theme == current) {
+                ReaderTheme.save(this, theme)
+                recreate()
+            }
+        }.toTypedArray()
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow(*chips))
+        }
+        outer.addView(scroller, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+        outer.addView(
+            Ui.secondaryButton(this, palette, t("Reader buttons…", "রিডারের বোতাম…")) {
+                startActivity(android.content.Intent(this, ReaderButtonsActivity::class.java))
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        )
+    }
 
     private fun buildLayoutCard() {
         val outer = card(

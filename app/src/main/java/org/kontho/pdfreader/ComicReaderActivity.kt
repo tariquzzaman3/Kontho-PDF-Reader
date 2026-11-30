@@ -11,6 +11,12 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.view.Gravity
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.widget.EditText
+import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -46,17 +52,16 @@ class ComicReaderActivity : ComponentActivity() {
 
     private lateinit var root: FrameLayout
     private lateinit var recycler: RecyclerView
-    private lateinit var topBar: LinearLayout
-    private lateinit var bottomBar: LinearLayout
-    private lateinit var titleLabel: TextView
+    private lateinit var chrome: ReaderChrome
+    private lateinit var sliderBar: LinearLayout
     private lateinit var pageLabel: TextView
     private lateinit var seek: SeekBar
     private lateinit var loadingLabel: TextView
     private val snap = PagerSnapHelper()
     private var insetTop = 0
     private var insetBottom = 0
+    private var bookUri: Uri? = null
 
-    private val hideBars = Runnable { setBarsVisible(false) }
     private val bitmapCache = object : LruCache<Int, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 1024L / 6L).toInt().coerceAtLeast(16 * 1024)
     ) {
@@ -76,8 +81,9 @@ class ComicReaderActivity : ComponentActivity() {
             return
         }
         bookKey = BookFormats.key(uri)
+        bookUri = uri
 
-        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        root = FrameLayout(this).apply { setBackgroundColor(ReaderTheme.pageBackground(this@ComicReaderActivity)) }
         setContentView(root)
         loadingLabel = Ui.text(this, tr("Opening…", "খোলা হচ্ছে…"), 16f, Color.WHITE).apply { gravity = Gravity.CENTER }
         root.addView(loadingLabel, FrameLayout.LayoutParams(
@@ -139,7 +145,7 @@ class ComicReaderActivity : ComponentActivity() {
         currentPage = prefs.getInt("comic_page_$bookKey", 0).coerceIn(0, opened.pageCount - 1)
 
         recycler = RecyclerView(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.TRANSPARENT)
             itemAnimator = null
             setHasFixedSize(false)
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -154,59 +160,59 @@ class ComicReaderActivity : ComponentActivity() {
 
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE && mode != MODE_WEBTOON) updateFromSnap()
-                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) setBarsVisible(false)
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) chrome.hide()
+            }
+        })
+        // Webtoon strips have no per-page tap handler, so read taps here: middle toggles, top/bottom scroll.
+        val taps = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (mode == MODE_WEBTOON) onStripTap(e.y, recycler.height)
+                return false
+            }
+        })
+        recycler.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                taps.onTouchEvent(e)
+                return false
             }
         })
 
-        buildBars(opened.pageCount)
+        buildChrome(opened.pageCount)
         applyMode(mode, currentPage)
-        setBarsVisible(true)
+        chrome.show()
     }
 
-    private fun glass(): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(26).toFloat()
-        setColor(Color.argb(218, 25, 32, 29))
-        setStroke(dp(1), Color.argb(90, 255, 255, 255))
-    }
-
-    private fun buildBars(count: Int) {
-        topBar = LinearLayout(this).apply {
+    private fun buildChrome(count: Int) {
+        val actions = LinkedHashMap<ReaderAction, () -> Unit>()
+        actions[ReaderAction.ROTATE] = { rotate() }
+        actions[ReaderAction.SHARE] = { bookUri?.let { BookSharing.share(this, it, bookName) } }
+        actions[ReaderAction.DOWNLOAD] = { bookUri?.let { BookSharing.download(this, it, bookName) } }
+        actions[ReaderAction.CONTENTS] = { showGoToPage() }
+        actions[ReaderAction.THEME] = { showTheme() }
+        actions[ReaderAction.DIRECTION] = { showModeDialog() }
+        chrome = ReaderChrome(
+            this, root, BookKind.COMIC, BookFormats.title(bookName),
+            ReaderChrome.Handlers(
+                onBack = { finish() },
+                onMenu = { showMenu() },
+                onContents = { showGoToPage() },
+                onTheme = { showTheme() },
+                actions = actions
+            )
+        )
+        sliderBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = glass()
-            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.argb(224, 22, 29, 26))
+                setStroke(dp(1), Color.argb(80, 255, 255, 255))
+            }
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+            elevation = dp(6).toFloat()
         }
-        topBar.addView(
-            Ui.iconButton(this, palette, R.drawable.ic_back, tr("Back", "পেছনে")) { finish() },
-            LinearLayout.LayoutParams(dp(40), dp(40))
-        )
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleLabel = Ui.text(this, BookFormats.title(bookName), 14f, Color.WHITE, bold = true).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        pageLabel = Ui.text(this, "", 12f, Color.argb(200, 255, 255, 255))
-        texts.addView(titleLabel)
-        texts.addView(pageLabel)
-        topBar.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = dp(10)
-            marginEnd = dp(10)
-        })
-        topBar.addView(
-            Ui.iconButton(this, palette, R.drawable.ic_tune, tr("Reading mode", "পড়ার ধরন")) { showModeDialog() },
-            LinearLayout.LayoutParams(dp(40), dp(40))
-        )
-        root.addView(topBar, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP
-        ).apply { marginStart = dp(12); marginEnd = dp(12) })
-
-        bottomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = glass()
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-        }
+        pageLabel = Ui.text(this, "", 12.5f, Color.WHITE, bold = true)
         seek = SeekBar(this).apply {
             max = (count - 1).coerceAtLeast(0)
             progress = currentPage
@@ -216,51 +222,95 @@ class ComicReaderActivity : ComponentActivity() {
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {
-                    handler.removeCallbacks(hideBars)
+                    chrome.pauseHide()
                 }
 
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                    scheduleHide()
+                    chrome.keepVisible()
                 }
             })
         }
-        bottomBar.addView(seek, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(bottomBar, FrameLayout.LayoutParams(
+        sliderBar.addView(seek, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        sliderBar.addView(pageLabel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(12) })
+        root.addView(sliderBar, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
         ).apply { marginStart = dp(12); marginEnd = dp(12) })
+        chrome.attach(sliderBar)
         applyInsets()
         updatePageLabel()
     }
 
     private fun applyInsets() {
-        if (!::topBar.isInitialized) return
-        (topBar.layoutParams as? FrameLayout.LayoutParams)?.let {
-            it.topMargin = insetTop + dp(8)
-            topBar.layoutParams = it
-        }
-        (bottomBar.layoutParams as? FrameLayout.LayoutParams)?.let {
-            it.bottomMargin = insetBottom + dp(12)
-            bottomBar.layoutParams = it
+        if (!::chrome.isInitialized) return
+        chrome.setInsets(insetTop, insetBottom)
+        (sliderBar.layoutParams as? FrameLayout.LayoutParams)?.let {
+            it.bottomMargin = insetBottom + dp(16 + 52 + 10)
+            sliderBar.layoutParams = it
         }
     }
 
-    private fun setBarsVisible(visible: Boolean) {
-        if (!::topBar.isInitialized) return
-        val state = if (visible) View.VISIBLE else View.GONE
-        topBar.visibility = state
-        bottomBar.visibility = state
-        handler.removeCallbacks(hideBars)
-        if (visible) scheduleHide()
+    private fun toggleBars() = chrome.toggle()
+
+    private fun rotate() {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     }
 
-    private fun toggleBars() {
-        setBarsVisible(topBar.visibility != View.VISIBLE)
+    private fun showTheme() {
+        chrome.pauseHide()
+        ReaderChrome.showThemeDialog(this) { applyTheme() }
     }
 
-    /** Controls stay for 4 seconds, like the PDF reader's. */
-    private fun scheduleHide() {
-        handler.removeCallbacks(hideBars)
-        handler.postDelayed(hideBars, 4_000L)
+    private fun applyTheme() {
+        root.setBackgroundColor(ReaderTheme.pageBackground(this))
+        recycler.adapter?.notifyDataSetChanged()
+        chrome.keepVisible()
+    }
+
+    private fun showMenu() {
+        chrome.pauseHide()
+        ReaderChrome.showMenu(
+            this, tr("Menu", "মেনু"),
+            listOf(
+                tr("Scroll direction…", "স্ক্রলের দিক…") to { showModeDialog() },
+                tr("Go to page…", "পৃষ্ঠায় যান…") to { showGoToPage() },
+                tr("Reading colours…", "পড়ার রং…") to { showTheme() },
+                tr("Rotate screen", "স্ক্রিন ঘোরান") to { rotate() },
+                tr("Share", "শেয়ার") to { bookUri?.let { BookSharing.share(this, it, bookName) } },
+                tr("Download", "ডাউনলোড") to { bookUri?.let { BookSharing.download(this, it, bookName) } }
+            )
+        ) { chrome.keepVisible() }
+    }
+
+    private fun showGoToPage() {
+        val count = source?.pageCount ?: return
+        chrome.pauseHide()
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText((currentPage + 1).toString())
+            selectAll()
+            setTextColor(Ui.palette(this@ComicReaderActivity).text)
+        }
+        KDialog(this)
+            .setTitle(tr("Go to page (1–$count)", "পৃষ্ঠায় যান (১–$count)"))
+            .setView(input)
+            .setPositiveButton(tr("Go", "যান")) { _, _ ->
+                input.text.toString().toIntOrNull()?.let { goTo(it - 1) }
+                chrome.keepVisible()
+            }
+            .setNegativeButton(tr("Cancel", "বাতিল")) { _, _ -> chrome.keepVisible() }
+            .show()
+    }
+
+    /** A tap on the vertical strip: middle toggles the controls, top and bottom scroll a screenful. */
+    private fun onStripTap(y: Float, height: Int) {
+        when {
+            y < height / 3f -> recycler.smoothScrollBy(0, -(height * 0.85f).toInt())
+            y > height * 2f / 3f -> recycler.smoothScrollBy(0, (height * 0.85f).toInt())
+            else -> toggleBars()
+        }
     }
 
     // ---------------------------------------------------------------- modes and pages
@@ -290,7 +340,7 @@ class ComicReaderActivity : ComponentActivity() {
         )
         val modes = arrayOf(MODE_LTR, MODE_RTL, MODE_WEBTOON)
         KDialog(this)
-            .setTitle(tr("Reading mode", "পড়ার ধরন"))
+            .setTitle(tr("Scroll direction", "স্ক্রলের দিক"))
             .setSingleChoiceItems(labels, modes.indexOf(mode).coerceAtLeast(0)) { _, which ->
                 val chosen = modes[which]
                 prefs.edit().putString("comic_mode_$bookKey", chosen).putString("comic_mode", chosen).apply()
@@ -298,6 +348,7 @@ class ComicReaderActivity : ComponentActivity() {
             }
             .setNegativeButton(tr("Close", "বন্ধ"), null)
             .show()
+        chrome.keepVisible()
     }
 
     private fun goTo(page: Int) {
@@ -401,7 +452,6 @@ class ComicReaderActivity : ComponentActivity() {
                     layoutParams = RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     )
-                    setOnClickListener { toggleBars() }
                 }
             } else {
                 ZoomImageView(parent.context).apply {
@@ -442,6 +492,7 @@ class ComicReaderActivity : ComponentActivity() {
 
         private fun show(holder: PageHolder, bitmap: Bitmap) {
             holder.image.minimumHeight = 0
+            holder.image.colorFilter = ReaderTheme.pageFilter(this@ComicReaderActivity)
             holder.image.setImageBitmap(bitmap)
         }
     }
@@ -465,6 +516,7 @@ class ComicReaderActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        if (::chrome.isInitialized) chrome.destroy()
         decoder.shutdownNow()
         try {
             source?.close()

@@ -181,9 +181,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var zoomGestureOccurred = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val hideReaderOverlaysRunnable = Runnable { hideReaderOverlays() }
-    private lateinit var readerActionBar: LinearLayout
-    private var readerReadAloudIcon: ImageView? = null
-    private var readerInvertIcon: ImageView? = null
+    private var readerChrome: ReaderChrome? = null
+    private var readerBackButton: View? = null
     private var touchDownX = 0f
     private var touchDownY = 0f
     private var touchDidMove = false
@@ -439,6 +438,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         stopReaderNarration()
         releaseReaderBitmaps()
         showingLibrary = true
+        // Rotating is for the reader only: the library always follows the phone's own setting.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         applyKeepScreenAwakeFlag()
         currentBook = null
         activePdfPassword = null
@@ -1612,7 +1613,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 .roundToInt().coerceAtLeast(dp(160))
             val border = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(if (preferences.getBoolean("pdf_invert_colors", false)) Color.BLACK else Color.WHITE)
+                setColor(ReaderTheme.pageBackground(this@MainActivity))
                 setStroke(dp(1), Color.rgb(185, 191, 188))
                 cornerRadius = dp(2).toFloat()
             }
@@ -1783,7 +1784,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         readerMenuButton.visibility = View.GONE
         if (::readerPageTitle.isInitialized) readerPageTitle.visibility = View.GONE
         if (::pageScrubber.isInitialized) pageScrubber.visibility = View.GONE
-        if (::readerActionBar.isInitialized) readerActionBar.visibility = View.GONE
+        readerChrome?.hide()
+        readerBackButton?.visibility = View.GONE
         readerPlaybackPanel.visibility = if (isNarrating || narrationPaused) View.VISIBLE else View.GONE
     }
 
@@ -1797,75 +1799,173 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun tr(en: String, bn: String): String =
         if (preferences.getString("app_language", "en") == "bn") bn else en
 
-    /** Five icons (read aloud, night view, rotate, share, download) that appear and vanish with the menu and title. */
+    /**
+     * The shared reader controls (contents, comments, zoom, reading colours, and the bottom row of buttons the
+     * person chose in Settings). They appear and vanish together with the menu and title.
+     */
     private fun buildReaderActionBar(root: FrameLayout) {
-        readerActionBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = glassBackground()
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            elevation = dp(8).toFloat()
-            visibility = View.GONE
+        val back = Ui.iconButton(this, Palette(true), R.drawable.ic_back, tr("Back", "পেছনে")) { onBackPressed() }
+        back.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(22).toFloat()
+            setColor(Color.argb(224, 22, 29, 26))
+            setStroke(dp(1), Color.argb(80, 255, 255, 255))
         }
-        fun item(res: Int, description: String, action: () -> Unit): ImageView {
-            val icon = Ui.icon(this, res, Color.WHITE, 24)
-            val holder = FrameLayout(this).apply {
-                contentDescription = description
-                isClickable = true
-                isFocusable = true
-                background = Ui.rippleShape(Color.TRANSPARENT, dp(22).toFloat(), 0x33FFFFFF)
-                setOnClickListener { action() }
-                addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                Ui.pressable(this, 0.9f)
+        back.elevation = dp(7).toFloat()
+        back.visibility = View.GONE
+        root.addView(back, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(16)
+            leftMargin = dp(10)
+        })
+        readerBackButton = back
+        if (::readerPageTitle.isInitialized) {
+            (readerPageTitle.layoutParams as? FrameLayout.LayoutParams)?.let {
+                it.leftMargin = dp(60)
+                readerPageTitle.layoutParams = it
             }
-            readerActionBar.addView(holder, LinearLayout.LayoutParams(dp(48), dp(44)))
-            return icon
         }
-        readerReadAloudIcon = item(R.drawable.ic_read_aloud, tr("Read aloud", "পড়ে শোনান")) {
+
+        val actions = LinkedHashMap<ReaderAction, () -> Unit>()
+        actions[ReaderAction.READ_ALOUD] = {
             if (narrationPaused) resumeReaderNarration()
             else if (isNarrating) pauseReaderNarration()
             else startReadAloud()
             showReaderOverlays()
         }
-        readerInvertIcon = item(R.drawable.ic_invert_colors, tr("Invert colors · Night view", "রং উল্টান · রাতের মোড")) {
-            val inverted = preferences.getBoolean("pdf_invert_colors", false)
-            preferences.edit().putBoolean("pdf_invert_colors", !inverted).apply()
-            applyPdfColorMode()
-            refreshReaderActionBar()
-            showReaderOverlays()
-        }
-        item(R.drawable.ic_rotate_screen, tr("Rotate screen", "স্ক্রিন ঘোরান")) {
-            rotateReaderScreen()
-            showReaderOverlays()
-        }
-        item(R.drawable.ic_share, tr("Share PDF", "PDF শেয়ার করুন")) { shareCurrentBook() }
-        item(R.drawable.ic_download, tr("Download PDF", "PDF ডাউনলোড")) { downloadCurrentBook() }
-        root.addView(readerActionBar, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { bottomMargin = dp(16) })
+        actions[ReaderAction.ROTATE] = { rotateReaderScreen(); showReaderOverlays() }
+        actions[ReaderAction.SHARE] = { shareCurrentBook() }
+        actions[ReaderAction.DOWNLOAD] = { downloadCurrentBook() }
+        actions[ReaderAction.CONTENTS] = { showPdfContents() }
+        actions[ReaderAction.COMMENTS] = { showPdfComments() }
+        actions[ReaderAction.TEXT_SIZE] = { showZoomDialog() }
+        actions[ReaderAction.THEME] = { showReaderThemeDialog() }
+        readerChrome = ReaderChrome(
+            this, root, BookKind.PDF, currentBook?.name ?: "",
+            ReaderChrome.Handlers(
+                onContents = { showPdfContents() },
+                onComments = { showPdfComments() },
+                onTextSize = { showZoomDialog() },
+                onTheme = { showReaderThemeDialog() },
+                actions = actions,
+                isActive = { it == ReaderAction.READ_ALOUD && isNarrating && !narrationPaused }
+            ),
+            ownsTopBar = false, topOffsetDp = 4, autoHide = false
+        )
     }
 
     private fun showReaderActionBar() {
-        if (!::readerActionBar.isInitialized) return
-        refreshReaderActionBar()
+        val chrome = readerChrome ?: return
+        readerBackButton?.visibility = View.VISIBLE
         // Sit above the playback panel while the book is being read aloud.
-        val lift = if (isNarrating || narrationPaused) dp(104) else dp(16)
-        (readerActionBar.layoutParams as? FrameLayout.LayoutParams)?.let {
-            if (it.bottomMargin != lift) {
-                it.bottomMargin = lift
-                readerActionBar.layoutParams = it
-            }
-        }
-        readerActionBar.visibility = View.VISIBLE
+        chrome.bottomExtraDp = if (isNarrating || narrationPaused) 88 else 0
+        chrome.rebuildRow()
+        chrome.show()
     }
 
     private fun refreshReaderActionBar() {
-        val green = Color.rgb(98, 225, 164)
-        readerReadAloudIcon?.setColorFilter(if (isNarrating && !narrationPaused) green else Color.WHITE)
-        readerInvertIcon?.setColorFilter(
-            if (preferences.getBoolean("pdf_invert_colors", false)) green else Color.WHITE
-        )
+        readerChrome?.refresh()
+    }
+
+    private fun showReaderThemeDialog() {
+        mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
+        ReaderChrome.showThemeDialog(this) {
+            applyPdfColorMode()
+            showReaderOverlays()
+        }
+    }
+
+    private fun showZoomDialog() {
+        mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
+        val label = Ui.text(this, "", 14.5f, Ui.palette(this).text)
+        fun setLabel(percent: Int) { label.text = tr("Zoom: $percent%", "জুম: $percent%") }
+        setLabel((zoomScale * 100).roundToInt())
+        val slider = android.widget.SeekBar(this).apply {
+            max = 24
+            progress = (((zoomScale * 100).roundToInt() - 60) / 10).coerceIn(0, 24)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                    setLabel(60 + value * 10)
+                }
+
+                override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
+                    applyZoom((60 + (seekBar?.progress ?: 0) * 10) / 100f, rerender = true)
+                }
+            })
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(10))
+            addView(label)
+            addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        KDialog(this)
+            .setTitle(tr("Zoom", "জুম"))
+            .setView(box)
+            .setPositiveButton(tr("Done", "শেষ")) { _, _ -> showReaderOverlays() }
+            .setOnCancelListener { showReaderOverlays() }
+            .show()
+    }
+
+    private fun showPdfContents() {
+        val book = currentBook ?: return
+        mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
+        setBusy(tr("Reading contents…", "সূচিপত্র পড়া হচ্ছে…"))
+        PdfExtras.loadOutline(this, book.uri, activePdfPassword) { entries ->
+            clearBusy()
+            if (entries == null) {
+                toast(tr("Could not read this PDF's contents.", "এই PDF-এর সূচিপত্র পড়া যায়নি।"))
+                showReaderOverlays()
+            } else if (entries.isEmpty()) {
+                KDialog(this)
+                    .setTitle(tr("Contents", "সূচিপত্র"))
+                    .setMessage(tr("This PDF has no contents list. Use the page slider on the right to move around.", "এই PDF-এ সূচিপত্র নেই। ঘুরে দেখতে ডানদিকের পেজ স্লাইডার ব্যবহার করুন।"))
+                    .setPositiveButton(tr("OK", "ঠিক আছে")) { _, _ -> showReaderOverlays() }
+                    .setOnCancelListener { showReaderOverlays() }
+                    .show()
+            } else {
+                val labels = entries.map { "    ".repeat(it.depth) + it.title + "  ·  " + (it.page + 1) }.toTypedArray()
+                KDialog(this)
+                    .setTitle(tr("Contents", "সূচিপত্র"))
+                    .setSingleChoiceItems(labels, -1) { _, which -> showPage(entries[which].page); showReaderOverlays() }
+                    .setNegativeButton(tr("Close", "বন্ধ")) { _, _ -> showReaderOverlays() }
+                    .setOnCancelListener { showReaderOverlays() }
+                    .show()
+            }
+        }
+    }
+
+    /** Lists the comments saved inside the PDF (for example those added in Word) and jumps to a tapped one. */
+    private fun showPdfComments() {
+        val book = currentBook ?: return
+        mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
+        setBusy(tr("Reading comments…", "মন্তব্য পড়া হচ্ছে…"))
+        PdfExtras.loadComments(this, book.uri, activePdfPassword) { comments ->
+            clearBusy()
+            if (comments == null) {
+                toast(tr("Could not read this PDF's comments.", "এই PDF-এর মন্তব্য পড়া যায়নি।"))
+                showReaderOverlays()
+            } else if (comments.isEmpty()) {
+                KDialog(this)
+                    .setTitle(tr("Comments", "মন্তব্য"))
+                    .setMessage(tr("This PDF has no comments in it.", "এই PDF-এ কোনো মন্তব্য নেই।"))
+                    .setPositiveButton(tr("OK", "ঠিক আছে")) { _, _ -> showReaderOverlays() }
+                    .setOnCancelListener { showReaderOverlays() }
+                    .show()
+            } else {
+                val labels = comments.map { c ->
+                    val head = tr("Page ${c.page + 1}", "পৃষ্ঠা ${c.page + 1}") + if (c.author.isNotEmpty()) " · ${c.author}" else ""
+                    val quote = if (c.quote.isNotEmpty()) "\n“${c.quote}”" else ""
+                    "$head$quote\n${c.text}"
+                }.toTypedArray()
+                KDialog(this)
+                    .setTitle(tr("Comments (${comments.size})", "মন্তব্য (${comments.size})"))
+                    .setSingleChoiceItems(labels, -1) { _, which -> showPage(comments[which].page); showReaderOverlays() }
+                    .setNegativeButton(tr("Close", "বন্ধ")) { _, _ -> showReaderOverlays() }
+                    .setOnCancelListener { showReaderOverlays() }
+                    .show()
+            }
+        }
     }
 
     /**
@@ -2163,17 +2263,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         content.addView(zoomShareDivider, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
         ))
-                val inverted = preferences.getBoolean("pdf_invert_colors", false)
-        addAction(
-            label(
-                if (inverted) "Use normal PDF colors" else "Invert PDF colors · Night view",
-                if (inverted) "PDF-এর স্বাভাবিক রং" else "PDF-এর রং উল্টে দিন · রাতের মোড"
-            ),
-            {
-                preferences.edit().putBoolean("pdf_invert_colors", !inverted).apply()
-                applyPdfColorMode()
-            }
-        )
         addAction(label("Rotate screen", "স্ক্রিন ঘোরান"), { rotateReaderScreen() })
         val keepScreenAwake = preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
         addAction(
@@ -2536,16 +2625,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun applyPdfColorMode() {
-        val inverted = preferences.getBoolean("pdf_invert_colors", false)
-        val inverse = ColorMatrix(floatArrayOf(
-            -1f, 0f, 0f, 0f, 255f,
-            0f, -1f, 0f, 0f, 255f,
-            0f, 0f, -1f, 0f, 255f,
-            0f, 0f, 0f, 1f, 0f
-        ))
+        val filter = ReaderTheme.pageFilter(this)
+        val background = ReaderTheme.pageBackground(this)
         pageImages.forEach { image ->
-            image.colorFilter = if (inverted) ColorMatrixColorFilter(inverse) else null
-            (image.background as? GradientDrawable)?.setColor(if (inverted) Color.BLACK else Color.WHITE)
+            image.colorFilter = filter
+            (image.background as? GradientDrawable)?.setColor(background)
         }
     }
 

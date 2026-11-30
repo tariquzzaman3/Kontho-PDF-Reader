@@ -37,6 +37,9 @@
             android:name=".AppearanceSettingsActivity"
             android:exported="false" />
         <activity
+            android:name=".ReaderButtonsActivity"
+            android:exported="false" />
+        <activity
             android:name=".ComicReaderActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
