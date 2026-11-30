@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.content.pm.ActivityInfo
+import android.content.Intent
 import android.content.res.Configuration
 import android.widget.EditText
 import android.text.InputType
@@ -72,7 +73,7 @@ class ComicReaderActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)
         Ui.applySystemBars(window, palette, Color.BLACK)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        KeepAwake.apply(window, this)
 
         val uri = intent.data ?: intent.getStringExtra(BookFormats.EXTRA_URI)?.let { Uri.parse(it) }
         bookName = intent.getStringExtra(BookFormats.EXTRA_NAME) ?: uri?.lastPathSegment ?: "Comic"
@@ -182,6 +183,12 @@ class ComicReaderActivity : ComponentActivity() {
         chrome.show()
     }
 
+    private fun toggleKeepAwake() {
+        val on = KeepAwake.toggle(this)
+        KeepAwake.apply(window, this)
+        toast(KeepAwake.message(this, on))
+    }
+
     private fun buildChrome(count: Int) {
         val actions = LinkedHashMap<ReaderAction, () -> Unit>()
         actions[ReaderAction.ROTATE] = { rotate() }
@@ -190,14 +197,15 @@ class ComicReaderActivity : ComponentActivity() {
         actions[ReaderAction.CONTENTS] = { showGoToPage() }
         actions[ReaderAction.THEME] = { showTheme() }
         actions[ReaderAction.DIRECTION] = { showModeDialog() }
+        actions[ReaderAction.KEEP_AWAKE] = { toggleKeepAwake() }
+        actions[ReaderAction.SETTINGS] = { startActivity(Intent(this, SettingsActivity::class.java)) }
         chrome = ReaderChrome(
             this, root, BookKind.COMIC, BookFormats.title(bookName),
             ReaderChrome.Handlers(
                 onBack = { finish() },
                 onMenu = { showMenu() },
-                onContents = { showGoToPage() },
-                onTheme = { showTheme() },
-                actions = actions
+                actions = actions,
+                isActive = { it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this) }
             )
         )
         sliderBar = LinearLayout(this).apply {

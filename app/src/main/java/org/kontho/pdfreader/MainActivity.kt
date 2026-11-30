@@ -1862,15 +1862,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         actions[ReaderAction.COMMENTS] = { showPdfComments() }
         actions[ReaderAction.TEXT_SIZE] = { showZoomDialog() }
         actions[ReaderAction.THEME] = { showReaderThemeDialog() }
+        actions[ReaderAction.KEEP_AWAKE] = {
+            val enabled = !preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
+            preferences.edit().putBoolean(KEY_KEEP_SCREEN_AWAKE, enabled).apply()
+            applyKeepScreenAwakeFlag()
+            toast(KeepAwake.message(this, enabled))
+        }
+        actions[ReaderAction.PRINT] = { printCurrentBook() }
+        actions[ReaderAction.SETTINGS] = { startActivity(Intent(this, SettingsActivity::class.java)) }
         readerChrome = ReaderChrome(
             this, root, BookKind.PDF, currentBook?.name ?: "",
             ReaderChrome.Handlers(
-                onContents = { showPdfContents() },
-                onComments = { showPdfComments() },
-                onTextSize = { showZoomDialog() },
-                onTheme = { showReaderThemeDialog() },
                 actions = actions,
-                isActive = { it == ReaderAction.READ_ALOUD && isNarrating && !narrationPaused }
+                isActive = {
+                    (it == ReaderAction.READ_ALOUD && isNarrating && !narrationPaused) ||
+                        (it == ReaderAction.KEEP_AWAKE && preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false))
+                },
+                // While the button editor is open the 4-second hide timer must not run, or the controls
+                // vanish from under the dialog; when it closes the controls come back and the timer restarts.
+                onEditing = { editing ->
+                    if (editing) mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
+                    else showReaderOverlays()
+                }
             ),
             ownsTopBar = false, topOffsetDp = 4, autoHide = false
         )

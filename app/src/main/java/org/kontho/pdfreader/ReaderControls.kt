@@ -118,103 +118,119 @@ object ReaderControls {
     }
 
     /**
-     * The list for choosing the reader's bottom-row buttons: switch each on or off and move them up or down.
-     * Used by Settings and by the pop-up that opens when you long-press a reader button.
+     * Places each reader button in the Left, Bottom or Right group (or turns it off) and orders it inside its group.
+     * Back, the title and the ⋮ menu are fixed. Used by Settings and by the pop-up opened by long-pressing a button.
      */
     fun buttonEditor(activity: Activity, palette: Palette, onChanged: () -> Unit): View {
         fun dp(v: Int) = Ui.dp(activity, v)
         fun t(en: String, bn: String) = if (Ui.isBangla(activity)) bn else en
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        var chosen = ReaderAction.chosen(activity).toMutableList()
+        var layout = ReaderLayout.load(activity)
 
-        fun render() {
-            list.removeAllViews()
-            val ordered = chosen + ReaderAction.values().filter { it !in chosen }
-            for (action in ordered) {
-                val on = action in chosen
-                val row = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(6), dp(6), dp(6))
-                    background = Ui.shape(palette.surfaceAlt, dp(14).toFloat())
+        fun commit(next: ReaderLayout) {
+            layout = next
+            ReaderLayout.save(activity, next)
+            render(list, activity, palette, layout, ::commit, onChanged)
+            onChanged()
+        }
+        fun reset() {
+            ReaderLayout.reset(activity)
+            layout = ReaderLayout.load(activity)
+            render(list, activity, palette, layout, ::commit, onChanged)
+            onChanged()
+        }
+        render(list, activity, palette, layout, ::commit, onChanged)
+        list.addView(
+            Ui.text(activity, t("Reset to default", "ডিফল্টে ফিরুন"), 13.5f, palette.accent, bold = true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(12), dp(8), dp(8))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { reset() }
+            }
+        )
+        return list
+    }
+
+    private fun render(
+        list: LinearLayout, activity: Activity, palette: Palette, layout: ReaderLayout,
+        commit: (ReaderLayout) -> Unit, onChanged: () -> Unit
+    ) {
+        fun dp(v: Int) = Ui.dp(activity, v)
+        fun t(en: String, bn: String) = if (Ui.isBangla(activity)) bn else en
+        // Keep the reset link (always the last child) and rebuild everything above it.
+        val reset = if (list.childCount > 0) list.getChildAt(list.childCount - 1) else null
+        list.removeAllViews()
+        for (action in ReaderAction.values()) {
+            val zone = layout.zoneOf(action)
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+                background = Ui.shape(palette.surfaceAlt, dp(14).toFloat())
+            }
+            val top = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(Ui.icon(activity, action.icon, if (zone != null) palette.accent else palette.textMuted, 22))
+            top.addView(
+                Ui.text(activity, action.label(activity), 14.5f,
+                    if (zone != null) palette.text else palette.textMuted, bold = zone != null),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) }
+            )
+            fun small(label: String, enabled: Boolean, click: () -> Unit): TextView =
+                Ui.text(activity, label, 14f, if (enabled) palette.accent else palette.outline, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    minWidth = dp(34)
+                    minHeight = dp(36)
+                    isClickable = enabled
+                    isFocusable = enabled
+                    if (enabled) setOnClickListener { click() }
                 }
-                row.addView(Ui.icon(activity, action.icon, if (on) palette.accent else palette.textMuted, 22))
-                row.addView(
-                    Ui.text(activity, action.label(activity), 14.5f, if (on) palette.text else palette.textMuted, bold = on),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) }
-                )
-                fun small(label: String, enabled: Boolean, click: () -> Unit): TextView =
-                    Ui.text(activity, label, 14f, if (enabled) palette.accent else palette.outline, bold = true).apply {
+            if (zone != null) {
+                val at = layout.inZone(zone).indexOf(action)
+                val last = layout.inZone(zone).size - 1
+                top.addView(small("▲", at > 0) { commit(layout.nudge(action, -1)) })
+                top.addView(small("▼", at < last) { commit(layout.nudge(action, 1)) })
+            }
+            card.addView(top)
+            val chips = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(6), 0, 0)
+            }
+            fun chip(label: String, selected: Boolean, target: ReaderZone?) {
+                chips.addView(
+                    Ui.text(activity, label, 13f, if (selected) palette.onAccent else palette.text, bold = selected).apply {
                         gravity = Gravity.CENTER
-                        minWidth = dp(34)
-                        minHeight = dp(40)
-                        isClickable = enabled
-                        isFocusable = enabled
-                        if (enabled) setOnClickListener { click() }
-                    }
-                fun commit() {
-                    ReaderAction.save(activity, chosen)
-                    render()
-                    onChanged()
-                }
-                if (on) {
-                    val at = chosen.indexOf(action)
-                    row.addView(small("▲", at > 0) {
-                        chosen[at] = chosen[at - 1].also { chosen[at - 1] = chosen[at] }
-                        commit()
-                    })
-                    row.addView(small("▼", at < chosen.size - 1) {
-                        chosen[at] = chosen[at + 1].also { chosen[at + 1] = chosen[at] }
-                        commit()
-                    })
-                }
-                row.addView(
-                    Ui.text(activity, if (on) t("On", "চালু") else t("Off", "বন্ধ"), 13f,
-                        if (on) palette.onAccent else palette.text, bold = on).apply {
-                        gravity = Gravity.CENTER
-                        setPadding(dp(14), dp(8), dp(14), dp(8))
-                        background = Ui.rippleShape(if (on) palette.accent else palette.surface, dp(16).toFloat(), palette.ripple)
+                        minHeight = dp(36)
+                        background = Ui.rippleShape(if (selected) palette.accent else palette.surface, dp(16).toFloat(), palette.ripple)
                         isClickable = true
                         isFocusable = true
-                        setOnClickListener {
-                            if (on) chosen.remove(action) else chosen.add(action)
-                            commit()
-                        }
+                        setOnClickListener { commit(layout.place(action, target)) }
                     },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                        .apply { marginStart = dp(6) }
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
                 )
-                list.addView(row, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(6) })
             }
-            list.addView(
-                Ui.text(activity, t("Reset to default", "ডিফল্টে ফিরুন"), 13.5f, palette.accent, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(12), dp(8), dp(8))
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        ReaderAction.reset(activity)
-                        chosen = ReaderAction.chosen(activity).toMutableList()
-                        render()
-                        onChanged()
-                    }
-                }
-            )
+            for (z in ReaderZone.values()) chip(z.label(activity), zone == z, z)
+            chip(t("Off", "বন্ধ"), zone == null, null)
+            card.addView(chips)
+            list.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
         }
-        render()
-        return list
+        reset?.let { list.addView(it) }
     }
 
     /** The pop-up shown when a reader button is long-pressed. */
     fun showButtonEditorDialog(activity: Activity, onClosed: () -> Unit) {
         val palette = Ui.palette(activity)
         val bn = Ui.isBangla(activity)
+        val scroll = android.widget.ScrollView(activity).apply { addView(buttonEditor(activity, palette) {}) }
         KDialog(activity)
-            .setTitle(if (bn) "নিচের বোতাম বদলান" else "Edit bottom buttons")
-            .setMessage(if (bn) "যেগুলো দরকার চালু রাখুন, ক্রম বদলাতে ▲ ▼ চাপুন।" else "Turn buttons on or off and use ▲ ▼ to change their order.")
-            .setView(buttonEditor(activity, palette) {})
+            .setTitle(if (bn) "বোতাম সাজান" else "Arrange buttons")
+            .setMessage(if (bn) "প্রতিটি বোতাম বাঁ, নিচে বা ডানে রাখুন, অথবা বন্ধ করুন। ক্রম বদলাতে ▲ ▼ চাপুন। পেছনে, নাম ও ⋮ বদলানো যায় না।"
+                else "Put each button on the Left, Bottom or Right, or turn it off. Use ▲ ▼ to reorder. Back, the title and ⋮ stay fixed.")
+            .setView(scroll)
             .setPositiveButton(if (bn) "শেষ" else "Done") { _, _ -> onClosed() }
             .setOnCancelListener { onClosed() }
             .show()
