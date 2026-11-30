@@ -310,6 +310,7 @@ class AppearanceSettingsActivity : ComponentActivity() {
         buildColorCard()
         TransitionManager.beginDelayedTransition(column, AutoTransition().setDuration(200L))
         buildLayoutCard()
+        buildReaderCard()
     }
 
     private fun rebuildColumns() {
@@ -317,6 +318,7 @@ class AppearanceSettingsActivity : ComponentActivity() {
         buildThemeCard()
         buildColorCard()
         buildLayoutCard()
+        buildReaderCard()
     }
 
     private fun t(en: String, bn: String): String = VoiceEngines.t(this, en, bn)

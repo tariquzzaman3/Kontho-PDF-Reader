@@ -241,7 +241,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         lastBookFolderUri = preferences.getString(KEY_BOOK_FOLDER, null)
         showLibrary()
-        refreshLibrary()
+        // Scan the folder automatically only the very first time; later, pull down to refresh.
+        refreshLibrary(fullScan = !preferences.getBoolean(KEY_LIBRARY_SCANNED, false))
         settingsSnapshot = currentSettingsSnapshot()
         if (!getSharedPreferences("kontho_library", MODE_PRIVATE).getBoolean("setup_done", false)) {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra("first_run", true))
@@ -619,7 +620,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         books = if (descending) books.sortedWith(comparator.reversed()) else books.sortedWith(comparator)
     }
 
-    private fun refreshLibrary() {
+    /**
+     * Rebuilds the book list. The PDF folder itself is scanned only when [fullScan] is true: the first time the app
+     * opens, after choosing a folder, and when the person pulls down to refresh. Other times the saved list is reused.
+     */
+    private fun refreshLibrary(fullScan: Boolean = true) {
         if (!::libraryGrid.isInitialized || !showingLibrary) return
         val generation = ++libraryScanGeneration
         libraryScanRunning = true
@@ -654,15 +659,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
 
+            if (!fullScan) {
+                // Reuse the list saved by the last scan; only check each file is still reachable.
+                for (cached in loadLibraryCache()) {
+                    if (generation != libraryScanGeneration) return@execute
+                    val key = cached.uri.toString()
+                    if (found.containsKey(key)) continue
+                    try {
+                        if (BookAccess.probe(this, cached.uri) == BookAccess.Access.OK) found[key] = cached
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
             mainHandler.post {
                 if (generation == libraryScanGeneration && showingLibrary) {
-                    books = found.values.toList()
+                    books = found.values.toList().map { withAlias(it) }
                     renderBookGrid()
                 }
             }
 
             val folderValue = preferences.getString(KEY_BOOK_FOLDER, null)
-            if (!folderValue.isNullOrBlank() && generation == libraryScanGeneration) {
+            if (fullScan && !folderValue.isNullOrBlank() && generation == libraryScanGeneration) {
                 try {
                     val folder = DocumentFile.fromTreeUri(this, Uri.parse(folderValue))
                     if (folder != null && folder.canRead()) collectPdfBooks(folder, found, 0, generation)
@@ -688,8 +706,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val descending = preferences.getBoolean("sort_descending", false)
             val comparator = if (field == "date") compareBy<Book> { modifiedFor(it.uri) }
                 else compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-            val sorted = if (descending) unique.sortedWith(comparator.reversed())
-                else unique.sortedWith(comparator)
+            val shown = unique.map { withAlias(it) }
+            val sorted = if (descending) shown.sortedWith(comparator.reversed())
+                else shown.sortedWith(comparator)
+            if (fullScan) {
+                saveLibraryCache(unique)
+                preferences.edit().putBoolean(KEY_LIBRARY_SCANNED, true).apply()
+            }
             mainHandler.post {
                 if (generation != libraryScanGeneration) return@post
                 libraryScanRunning = false
@@ -1876,32 +1899,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun showZoomDialog() {
         mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
-        val label = Ui.text(this, "", 14.5f, Ui.palette(this).text)
-        fun setLabel(percent: Int) { label.text = tr("Zoom: $percent%", "জুম: $percent%") }
-        setLabel((zoomScale * 100).roundToInt())
-        val slider = android.widget.SeekBar(this).apply {
-            max = 24
-            progress = (((zoomScale * 100).roundToInt() - 60) / 10).coerceIn(0, 24)
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
-                    setLabel(60 + value * 10)
-                }
-
-                override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
-                    applyZoom((60 + (seekBar?.progress ?: 0) * 10) / 100f, rerender = true)
-                }
-            })
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, dp(10))
-            addView(label)
-            addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val editor = ReaderControls.percentEditor(
+            this, Ui.palette(this), tr("Zoom", "জুম"), 60, 300, 10, (zoomScale * 100).roundToInt()
+        ) { percent ->
+            if (kotlin.math.abs(zoomScale - percent / 100f) >= 0.005f) applyZoom(percent / 100f, rerender = true)
         }
         KDialog(this)
             .setTitle(tr("Zoom", "জুম"))
-            .setView(box)
+            .setMessage(tr("Drag the slider, tap − or +, or type a number.", "স্লাইডার টানুন, − বা + চাপুন, অথবা সংখ্যা লিখুন।"))
+            .setView(editor)
             .setPositiveButton(tr("Done", "শেষ")) { _, _ -> showReaderOverlays() }
             .setOnCancelListener { showReaderOverlays() }
             .show()
@@ -2172,97 +2178,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         content.addView(pageJumpDivider, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
         ))
-        val zoomRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        val zoomTitle = TextView(this).apply {
-            text = label("Zoom", "জুম")
-            textSize = 15f
-            gravity = Gravity.CENTER_VERTICAL
-            setTextColor(primaryTextColor)
-        }
-        zoomRow.addView(zoomTitle, LinearLayout.LayoutParams(0, dp(44), 1f))
-        val zoomPercent = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            imeOptions = EditorInfo.IME_ACTION_GO
-            isSingleLine = true
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(dp(2), 0, dp(2), 0)
-            setTextColor(primaryTextColor)
-            setText((zoomScale * 100).roundToInt().toString())
-            setSelectAllOnFocus(true)
-            contentDescription = label("Zoom percentage", "জুমের শতাংশ")
-        }
-        val zoomUnit = TextView(this).apply {
-            text = "%"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(primaryTextColor)
-        }
-        fun commitZoomInput(): Boolean {
-            val entered = zoomPercent.text.toString().trim().toIntOrNull()
-            if (entered == null) {
-                zoomPercent.error = label("Enter a zoom from 60 to 300", "৬০ থেকে ৩০০ এর মধ্যে জুম লিখুন")
-                zoomPercent.setText((zoomScale * 100).roundToInt().toString())
-                return false
-            }
-            val normalized = entered.coerceIn(60, 300)
-            zoomPercent.error = null
-            if (kotlin.math.abs(zoomScale - normalized / 100f) >= 0.005f) {
-                applyZoom(normalized / 100f, rerender = true)
-            }
-            zoomPercent.setText(normalized.toString())
-            return true
-        }
-        zoomPercent.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
-                commitZoomInput()
-                true
-            } else false
-        }
-        zoomPercent.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) commitZoomInput()
-        }
-        val zoomOut = Button(this).apply {
-            text = "−"
-            textSize = 13f
-            isAllCaps = false
-            minHeight = dp(32)
-            minimumHeight = dp(32)
-            setPadding(dp(2), 0, dp(2), 0)
-            setOnClickListener {
-                commitZoomInput()
-                applyZoom(zoomScale - 0.1f, rerender = true)
-                zoomPercent.setText((zoomScale * 100).roundToInt().toString())
-            }
-        }
-        val zoomIn = Button(this).apply {
-            text = "+"
-            textSize = 13f
-            isAllCaps = false
-            minHeight = dp(32)
-            minimumHeight = dp(32)
-            setPadding(dp(2), 0, dp(2), 0)
-            setOnClickListener {
-                commitZoomInput()
-                applyZoom(zoomScale + 0.1f, rerender = true)
-                zoomPercent.setText((zoomScale * 100).roundToInt().toString())
-            }
-        }
-        zoomRow.addView(zoomOut, LinearLayout.LayoutParams(dp(38), dp(36)))
-        zoomRow.addView(zoomPercent, LinearLayout.LayoutParams(dp(48), dp(36)))
-        zoomRow.addView(zoomUnit, LinearLayout.LayoutParams(dp(16), dp(36)))
-        zoomRow.addView(zoomIn, LinearLayout.LayoutParams(dp(38), dp(36)))
-        content.addView(zoomRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        val zoomShareDivider = View(this).apply { setBackgroundColor(dividerColor) }
-        content.addView(zoomShareDivider, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
-        ))
         addAction(label("Rotate screen", "স্ক্রিন ঘোরান"), { rotateReaderScreen() })
         val keepScreenAwake = preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
         addAction(
@@ -2379,9 +2294,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         image.isClickable = true
         image.setOnClickListener { showReaderOverlays() }
-        image.setOnLongClickListener {
+        // Selecting text needs a deliberate 4-second hold, so ordinary taps and scrolling never trigger it.
+        var longFired = false
+        val longPress = Runnable {
+            longFired = true
+            image.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             showPageTextSelectionDialog(pageIndex)
-            true
         }
         image.setOnTouchListener { view, event ->
             when (event.actionMasked) {
@@ -2389,16 +2307,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     downX = event.x
                     downY = event.y
                     didMove = false
+                    longFired = false
+                    mainHandler.removeCallbacks(longPress)
+                    mainHandler.postDelayed(longPress, READER_TEXT_SELECT_PRESS_MS)
+                    false
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    mainHandler.removeCallbacks(longPress)
                     false
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (kotlin.math.abs(event.x - downX) > slop ||
                         kotlin.math.abs(event.y - downY) > slop
-                    ) didMove = true
+                    ) {
+                        didMove = true
+                        mainHandler.removeCallbacks(longPress)
+                    }
                     false
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (didMove || kotlin.math.abs(event.x - downX) > slop ||
+                    mainHandler.removeCallbacks(longPress)
+                    if (longFired) {
+                        longFired = false
+                        true
+                    } else if (didMove || kotlin.math.abs(event.x - downX) > slop ||
                         kotlin.math.abs(event.y - downY) > slop
                     ) {
                         false
@@ -2419,7 +2351,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(longPress)
                     didMove = true
+                    longFired = false
                     false
                 }
                 else -> false
@@ -3546,40 +3480,122 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showBookActions(book: Book) {
-        val bn = getSharedPreferences("kontho_library", MODE_PRIVATE).getString("app_language", "en") == "bn"
-        val options = if (bn) arrayOf("খুলুন", "নাম পরিবর্তন", "মুছুন") else arrayOf("Open", "Rename", "Delete")
-        AlertDialog.Builder(this).setTitle(book.name).setItems(options) { _, which ->
-            when (which) {
-                0 -> openBook(book)
-                1 -> renameBook(book)
-                2 -> AlertDialog.Builder(this)
-                    .setTitle(if (bn) "PDF মুছবেন?" else "Delete PDF?")
-                    .setMessage(if (bn) "এতে আসল ফাইলটি মুছে যাবে।" else "This deletes the actual PDF file and cannot be undone.")
-                    .setNegativeButton(if (bn) "বাতিল" else "Cancel", null)
-                    .setPositiveButton(if (bn) "মুছুন" else "Delete") { _, _ ->
-                        val success = try { DocumentFile.fromSingleUri(this, book.uri)?.delete() == true } catch (_: Exception) { false }
-                        if (success) {
-                            removeOcrCacheForUri(book.uri)
-                            forgetRecentBook(book.uri)
-                            refreshLibrary()
-                        } else toast(if (bn) "ফাইলটি মুছতে অনুমতি নেই।" else "Android does not allow deleting this file. Check folder permissions.")
-                    }.show()
+        val bn = isBanglaUi()
+        val labels = if (bn) arrayOf("খুলুন", "নাম পরিবর্তন", "মুছুন") else arrayOf("Open", "Rename", "Delete")
+        KDialog(this)
+            .setTitle(BookFormats.title(book.name))
+            .setSingleChoiceItems(labels, -1) { _, which ->
+                when (which) {
+                    0 -> openBook(book)
+                    1 -> renameBook(book)
+                    2 -> KDialog(this)
+                        .setTitle(if (bn) "বই মুছবেন?" else "Delete this book?")
+                        .setMessage(if (bn) "এতে আসল ফাইলটি মুছে যাবে।" else "This deletes the actual file and cannot be undone.")
+                        .setNegativeButton(if (bn) "বাতিল" else "Cancel", null)
+                        .setPositiveButton(if (bn) "মুছুন" else "Delete") { _, _ ->
+                            val success = try { DocumentFile.fromSingleUri(this, book.uri)?.delete() == true } catch (_: Exception) { false }
+                            if (success) {
+                                removeOcrCacheForUri(book.uri)
+                                forgetRecentBook(book.uri)
+                                preferences.edit().remove(aliasKey(book.uri)).apply()
+                                refreshLibrary(fullScan = false)
+                            } else toast(if (bn) "ফাইলটি মুছতে অনুমতি নেই।" else "Android does not allow deleting this file. Check folder permissions.")
+                        }.show()
+                }
             }
-        }.show()
+            .setNegativeButton(if (bn) "বন্ধ" else "Close", null)
+            .show()
     }
 
+    private fun aliasKey(uri: Uri) = "book_alias_${uri.toString().hashCode()}"
+
+    /** The name the person gave a book inside Kontho, when Android would not let us rename the file itself. */
+    private fun withAlias(book: Book): Book {
+        val alias = preferences.getString(aliasKey(book.uri), null)
+        return if (alias.isNullOrBlank()) book else book.copy(name = alias)
+    }
+
+    private fun libraryCacheFile() = File(filesDir, "library_cache.json")
+
+    private fun saveLibraryCache(list: List<Book>) {
+        try {
+            val array = org.json.JSONArray()
+            list.forEach { array.put(org.json.JSONObject().put("u", it.uri.toString()).put("n", it.name)) }
+            libraryCacheFile().writeText(array.toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadLibraryCache(): List<Book> = try {
+        val file = libraryCacheFile()
+        if (!file.exists()) emptyList() else {
+            val array = org.json.JSONArray(file.readText())
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val uri = item.optString("u")
+                val name = item.optString("n")
+                if (uri.isBlank() || name.isBlank()) null else Book(Uri.parse(uri), name)
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** Renames a book. Only the name can be edited: the extension (.pdf, .epub…) is fixed so the file keeps working. */
     private fun renameBook(book: Book) {
-        val bn = getSharedPreferences("kontho_library", MODE_PRIVATE).getString("app_language", "en") == "bn"
-        val input = EditText(this).apply { setText(book.name); selectAll() }
-        AlertDialog.Builder(this).setTitle(if (bn) "নাম পরিবর্তন" else "Rename PDF")
-            .setView(input)
+        val bn = isBanglaUi()
+        val dot = book.name.lastIndexOf('.')
+        val extension = if (dot > 0 && book.name.length - dot <= 6) book.name.substring(dot) else ""
+        val baseName = book.name.removeSuffix(extension)
+        val palette = Ui.palette(this)
+        val input = EditText(this).apply {
+            setText(baseName)
+            setSelection(baseName.length)
+            setSingleLine(true)
+            setTextColor(palette.text)
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (extension.isNotEmpty()) {
+                addView(Ui.text(this@MainActivity, extension, 15f, palette.textMuted, bold = true), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(4) })
+            }
+        }
+        KDialog(this)
+            .setTitle(if (bn) "নাম পরিবর্তন" else "Rename")
+            .setMessage(if (bn) "শুধু নাম বদলানো যায়; ফাইলের ধরন ($extension) ঠিক থাকে।" else "Only the name can be changed; the file type ($extension) stays the same.")
+            .setView(row)
             .setNegativeButton(if (bn) "বাতিল" else "Cancel", null)
             .setPositiveButton(if (bn) "সংরক্ষণ" else "Save") { _, _ ->
-                var name = input.text.toString().trim()
-                if (name.isBlank()) return@setPositiveButton
-                if (!name.endsWith(".pdf", true)) name += ".pdf"
-                val success = try { DocumentFile.fromSingleUri(this, book.uri)?.renameTo(name) == true } catch (_: Exception) { false }
-                if (success) { forgetRecentBook(book.uri); refreshLibrary() } else toast(if (bn) "ফাইলের নাম বদলাতে অনুমতি নেই।" else "Android does not allow renaming this file. Check folder permissions.")
+                val cleaned = input.text.toString().replace(Regex("[\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trimEnd('.')
+                if (cleaned.isBlank()) {
+                    toast(if (bn) "নাম খালি রাখা যাবে না।" else "The name cannot be empty.")
+                    return@setPositiveButton
+                }
+                val newName = cleaned + extension
+                if (newName == book.name) return@setPositiveButton
+                val renamed = try {
+                    android.provider.DocumentsContract.renameDocument(contentResolver, book.uri, newName)
+                } catch (_: Exception) {
+                    null
+                }
+                if (renamed != null) {
+                    preferences.edit().remove(aliasKey(book.uri)).apply()
+                    forgetRecentBook(book.uri)
+                    rememberRecentBook(Book(renamed, newName))
+                    refreshLibrary()
+                } else {
+                    // Android did not give Kontho permission to change this file, so keep the name inside Kontho.
+                    preferences.edit().putString(aliasKey(book.uri), newName).apply()
+                    toast(
+                        if (bn) "Android ফাইলটির নাম বদলাতে দেয়নি, তাই নতুন নামটি শুধু কণ্ঠের ভেতরে সংরক্ষিত হলো।"
+                        else "Android did not allow changing the file itself, so the new name is saved inside Kontho only."
+                    )
+                    refreshLibrary(fullScan = false)
+                }
             }.show()
     }
 
@@ -3662,8 +3678,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         // Leave the empty reader and drop the dead entry so it cannot show up again as a blank book.
         showLibrary()
-        refreshLibrary()
         forgetRecentBook(book.uri)
+        refreshLibrary(fullScan = false)
         val bn = isBanglaUi()
         AlertDialog.Builder(this)
             .setTitle(if (bn) "কণ্ঠ এই PDF পড়তে পারছে না" else "Kontho can't read this PDF")
@@ -3859,6 +3875,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         private const val KEY_BOOK_FOLDER = "book_folder_uri"
         private const val KEY_RECENT_BOOKS = "recent_books"
         private const val READER_OVERLAY_HIDE_MS = 4_000L
+        private const val KEY_LIBRARY_SCANNED = "library_scanned_once"
+        private const val READER_TEXT_SELECT_PRESS_MS = 4_000L
         const val KEY_KEEP_SCREEN_AWAKE = "keep_screen_awake"
     }
 }

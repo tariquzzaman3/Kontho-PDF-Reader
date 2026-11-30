@@ -625,7 +625,7 @@ class SettingsActivity : ComponentActivity() {
 
         addSection(label("STORAGE", "স্টোরেজ"))
         val booksFolder = prefs.getString("book_folder_uri", null)
-        addRow(label("Books folder", "বইয়ের ফোল্ডার"), if (booksFolder == null) label("Not selected", "নির্বাচন করা হয়নি") else label("Selected · scan on app launch", "নির্বাচিত · অ্যাপ খোলার সময় স্ক্যান")) {
+        addRow(label("Books folder", "বইয়ের ফোল্ডার"), if (booksFolder == null) label("Not selected", "নির্বাচন করা হয়নি") else label("Selected · pull down on the library to refresh", "নির্বাচিত · হালনাগাদ করতে লাইব্রেরিতে নিচে টানুন")) {
             chooseBooks.launch(null)
         }
 
