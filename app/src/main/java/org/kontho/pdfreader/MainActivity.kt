@@ -684,6 +684,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
                 // Books Kontho saved into the Downloads folder itself.
                 for ((uri, name) in BookFolders.savedDownloads(this)) found.getOrPut(uri.toString()) { Book(uri, name) }
+                // Optional: the whole phone, when the person turned on "All files access".
+                if (AllFilesAccess.enabled(this)) {
+                    for ((uri, name) in AllFilesAccess.scan { generation != libraryScanGeneration }) {
+                        found.getOrPut(uri.toString()) { Book(uri, name) }
+                    }
+                }
             }
 
             if (generation != libraryScanGeneration) return@execute
@@ -3345,7 +3351,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         try {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
-                putExtra(Intent.EXTRA_STREAM, book.uri)
+                putExtra(Intent.EXTRA_STREAM, AllFilesAccess.shareable(this@MainActivity, book.uri))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(Intent.createChooser(shareIntent, "Share ${book.name}"))
@@ -3494,7 +3500,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         .setMessage(if (bn) "এতে আসল ফাইলটি মুছে যাবে।" else "This deletes the actual file and cannot be undone.")
                         .setNegativeButton(if (bn) "বাতিল" else "Cancel", null)
                         .setPositiveButton(if (bn) "মুছুন" else "Delete") { _, _ ->
-                            val success = try { DocumentFile.fromSingleUri(this, book.uri)?.delete() == true } catch (_: Exception) { false }
+                            val success = try {
+                                if (book.uri.scheme == "file") java.io.File(book.uri.path ?: "").delete()
+                                else DocumentFile.fromSingleUri(this, book.uri)?.delete() == true
+                            } catch (_: Exception) { false }
                             if (success) {
                                 removeOcrCacheForUri(book.uri)
                                 forgetRecentBook(book.uri)
@@ -3579,7 +3588,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val newName = cleaned + extension
                 if (newName == book.name) return@setPositiveButton
                 val renamed = try {
-                    android.provider.DocumentsContract.renameDocument(contentResolver, book.uri, newName)
+                    if (book.uri.scheme == "file") {
+                        val from = java.io.File(book.uri.path ?: "")
+                        val to = java.io.File(from.parentFile, newName)
+                        if (!to.exists() && from.renameTo(to)) Uri.fromFile(to) else null
+                    } else {
+                        android.provider.DocumentsContract.renameDocument(contentResolver, book.uri, newName)
+                    }
                 } catch (_: Exception) {
                     null
                 }

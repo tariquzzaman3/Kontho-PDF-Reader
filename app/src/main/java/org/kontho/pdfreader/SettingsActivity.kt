@@ -693,6 +693,21 @@ class SettingsActivity : ComponentActivity() {
             else label("${folders.size} folder(s) · add or remove · pull down on the library to refresh",
                 "${folders.size}টি ফোল্ডার · যোগ বা বাদ দিন · হালনাগাদ করতে লাইব্রেরিতে নিচে টানুন")
         ) { showFoldersDialog() }
+        val allFiles = AllFilesAccess.enabled(this)
+        addRow(
+            label("All files access", "সব ফাইলের অ্যাক্সেস"),
+            if (allFiles) label("On · Kontho finds books anywhere on the phone · tap to turn off",
+                "চালু · কণ্ঠ ফোনের যেকোনো জায়গায় বই খোঁজে · বন্ধ করতে ট্যাপ করুন")
+            else label("Off · an alternative to choosing folders: lets Kontho scan the whole phone, including Downloads · tap to allow",
+                "বন্ধ · ফোল্ডার বাছার বদলে: কণ্ঠ পুরো ফোন, Downloads সহ, স্ক্যান করতে পারবে · অনুমতি দিতে ট্যাপ করুন")
+        ) {
+            if (allFiles) {
+                AllFilesAccess.setWanted(this, false)
+                render()
+            } else {
+                AllFilesAccess.request(this)
+            }
+        }
         val download = BookFolders.downloadFolder(this)
         addRow(
             label("Download folder", "ডাউনলোড ফোল্ডার"),

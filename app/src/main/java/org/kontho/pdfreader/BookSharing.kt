@@ -27,7 +27,7 @@ object BookSharing {
         try {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = mimeFor(name)
-                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_STREAM, AllFilesAccess.shareable(activity, uri))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             activity.startActivity(Intent.createChooser(send, name))

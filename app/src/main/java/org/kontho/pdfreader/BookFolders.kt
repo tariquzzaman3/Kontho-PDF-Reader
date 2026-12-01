@@ -33,7 +33,8 @@ object BookFolders {
     }
 
     /** A single string that changes whenever the set of folders changes. */
-    fun signature(context: Context): String = all(context).joinToString("\n")
+    fun signature(context: Context): String =
+        all(context).joinToString("\n") + if (AllFilesAccess.enabled(context)) "\n*all-files*" else ""
 
     private fun write(context: Context, list: List<Uri>) {
         prefs(context).edit().putString(KEY, list.joinToString("\n") { it.toString() }).remove(LEGACY).apply()
