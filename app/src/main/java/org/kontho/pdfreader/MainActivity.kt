@@ -1422,12 +1422,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 MotionEvent.ACTION_POINTER_DOWN -> touchDidMove = true
                 MotionEvent.ACTION_POINTER_UP -> touchDidMove = true
                 MotionEvent.ACTION_UP -> {
+                    var pinched = false
                     if (zoomGestureOccurred) {
                         applyZoom(zoomScale, rerender = true)
                         zoomGestureOccurred = false
                         touchDidMove = true
+                        pinched = true
                     }
-                    if (!touchDidMove) showReaderOverlays()
+                    val mode = pdfScrollMode()
+                    if (!touchDidMove) {
+                        // A tap: the edges turn the page (if that is switched on), the middle shows the controls.
+                        val step = ReaderScroll.tapStep(this, mode, event.x, event.y, readerScroll.width, readerScroll.height)
+                        if (step == 0) showReaderOverlays() else pdfStep(step, mode)
+                    } else if (!pinched && !scaling && zoomScale <= 1.05f) {
+                        val step = PageTurn.swipeStep(mode, event.x - touchDownX, event.y - touchDownY, touchSlop * 4f)
+                        if (step != 0) pdfStep(step, mode)
+                    }
                 }
                 MotionEvent.ACTION_CANCEL -> touchDidMove = true
             }
@@ -1446,6 +1456,40 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         ViewCompat.requestApplyInsets(root)
         showReaderOverlays()
+    }
+
+    private var scrollModeKey: String? = null
+    private var scrollModeValue = ScrollMode.VERTICAL
+
+    /** The scroll direction chosen for the open PDF (top to bottom unless the person picked another). */
+    private fun pdfScrollMode(): ScrollMode {
+        val uri = currentBook?.uri?.toString() ?: return ScrollMode.VERTICAL
+        if (scrollModeKey != uri) {
+            scrollModeKey = uri
+            scrollModeValue = ReaderScroll.mode(this, BookFormats.key(currentBook!!.uri), ScrollMode.VERTICAL)
+        }
+        return scrollModeValue
+    }
+
+    /** One page forward (+1) or back (-1). Top to bottom scrolls a screenful; the sideways modes jump a page. */
+    private fun pdfStep(step: Int, mode: ScrollMode) {
+        if (pageImages.isEmpty()) return
+        if (mode == ScrollMode.VERTICAL) {
+            readerScroll.smoothScrollBy(0, (step * readerScroll.height * 0.85f).toInt())
+        } else {
+            val target = (currentPage + step).coerceIn(0, pageImages.size - 1)
+            if (target != currentPage) showPage(target)
+        }
+    }
+
+    private fun showScrollDialog() {
+        val book = currentBook ?: return
+        mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
+        ReaderScroll.showDialog(this, pdfScrollMode(), { chosen ->
+            ReaderScroll.save(this, BookFormats.key(book.uri), chosen)
+            scrollModeKey = book.uri.toString()
+            scrollModeValue = chosen
+        }) { showReaderOverlays() }
     }
 
     private fun playbackButton(symbol: String, description: String, action: () -> Unit): TextView {
@@ -1864,6 +1908,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             toast(KeepAwake.message(this, enabled))
         }
         actions[ReaderAction.PRINT] = { printCurrentBook() }
+        actions[ReaderAction.DIRECTION] = { showScrollDialog() }
         actions[ReaderAction.SETTINGS] = { startActivity(Intent(this, SettingsActivity::class.java)) }
         readerChrome = ReaderChrome(
             this, root, BookKind.PDF, currentBook?.name ?: "",
@@ -2133,6 +2178,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         content.addView(pageJumpDivider, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
         ))
+        addAction(label("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showScrollDialog() })
         addAction(label("Rotate screen", "স্ক্রিন ঘোরান"), { rotateReaderScreen() })
         val keepScreenAwake = preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
         addAction(

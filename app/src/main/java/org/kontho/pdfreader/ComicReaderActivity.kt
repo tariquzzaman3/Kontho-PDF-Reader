@@ -141,8 +141,8 @@ class ComicReaderActivity : ComponentActivity() {
         }
         source = opened
         root.removeView(loadingLabel)
-        mode = prefs.getString("comic_mode_$bookKey", null)
-            ?: prefs.getString("comic_mode", MODE_LTR) ?: MODE_LTR
+        val legacy = prefs.getString("comic_mode_$bookKey", null) ?: prefs.getString("comic_mode", MODE_LTR) ?: MODE_LTR
+        mode = toComicMode(ReaderScroll.mode(this, bookKey, fromComicMode(legacy)))
         currentPage = prefs.getInt("comic_page_$bookKey", 0).coerceIn(0, opened.pageCount - 1)
 
         recycler = RecyclerView(this).apply {
@@ -197,6 +197,7 @@ class ComicReaderActivity : ComponentActivity() {
         actions[ReaderAction.CONTENTS] = { showGoToPage() }
         actions[ReaderAction.THEME] = { showTheme() }
         actions[ReaderAction.DIRECTION] = { showModeDialog() }
+        actions[ReaderAction.READ_ALOUD] = { toggleNarration() }
         actions[ReaderAction.KEEP_AWAKE] = { toggleKeepAwake() }
         actions[ReaderAction.SETTINGS] = { startActivity(Intent(this, SettingsActivity::class.java)) }
         chrome = ReaderChrome(
@@ -205,7 +206,10 @@ class ComicReaderActivity : ComponentActivity() {
                 onBack = { finish() },
                 onMenu = { showMenu() },
                 actions = actions,
-                isActive = { it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this) }
+                isActive = {
+                    (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this)) ||
+                        (it == ReaderAction.READ_ALOUD && narrating)
+                }
             )
         )
         sliderBar = LinearLayout(this).apply {
@@ -282,15 +286,156 @@ class ComicReaderActivity : ComponentActivity() {
         ReaderChrome.showMenu(
             this, tr("Menu", "মেনু"),
             listOf(
-                tr("Scroll direction…", "স্ক্রলের দিক…") to { showModeDialog() },
+                (if (narrating) tr("Stop reading aloud", "পড়া বন্ধ করুন") else tr("Read aloud (scans the page text)", "পড়ে শোনান (পৃষ্ঠার লেখা স্ক্যান করে)")) to { toggleNarration() },
                 tr("Go to page…", "পৃষ্ঠায় যান…") to { showGoToPage() },
-                tr("Reading colours…", "পড়ার রং…") to { showTheme() },
+                tr("Scroll & gestures…", "স্ক্রল ও জেসচার…") to { showModeDialog() },
                 tr("Rotate screen", "স্ক্রিন ঘোরান") to { rotate() },
-                tr("Share", "শেয়ার") to { bookUri?.let { BookSharing.share(this, it, bookName) } },
-                tr("Download", "ডাউনলোড") to { bookUri?.let { BookSharing.download(this, it, bookName) } }
+                (if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
+                    else tr("Keep screen awake", "স্ক্রিন জাগিয়ে রাখুন")) to { toggleKeepAwake() },
+                tr("Share book", "বই শেয়ার করুন") to { bookUri?.let { BookSharing.share(this, it, bookName) } },
+                tr("Download book", "বই ডাউনলোড") to { bookUri?.let { BookSharing.download(this, it, bookName) } },
+                tr("Settings", "সেটিংস") to { startActivity(Intent(this, SettingsActivity::class.java)) }
             )
         ) { chrome.keepVisible() }
     }
+
+    // ---------------------------------------------------------------- read aloud (optional, by scanning the page)
+
+    private var narrating = false
+    private var narrationRun = 0
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private val ocrWorker = Executors.newSingleThreadExecutor()
+
+    private fun toggleNarration() {
+        if (narrating) {
+            stopNarration()
+            return
+        }
+        if (tts == null) {
+            tts = android.speech.tts.TextToSpeech(this) { status ->
+                ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
+                if (ttsReady && narrateWhenReady) {
+                    narrateWhenReady = false
+                    toggleNarration()
+                }
+            }
+            narrateWhenReady = true
+            toast(tr("Speech engine is starting…", "স্পিচ ইঞ্জিন চালু হচ্ছে…"))
+            return
+        }
+        if (!ttsReady) {
+            toast(tr("Speech engine is still starting.", "স্পিচ ইঞ্জিন এখনও চালু হচ্ছে।"))
+            return
+        }
+        narrating = true
+        chrome.refresh()
+        toast(tr(
+            "Reading the text found on each page. Speech bubbles may be read imperfectly.",
+            "প্রতিটি পৃষ্ঠায় পাওয়া লেখা পড়া হচ্ছে। স্পিচ বাবলের লেখা নিখুঁত নাও হতে পারে।"
+        ))
+        narratePage(currentPage, ++narrationRun, 0)
+    }
+
+    private var narrateWhenReady = false
+
+    private fun stopNarration() {
+        narrating = false
+        narrateWhenReady = false
+        narrationRun++
+        tts?.stop()
+        if (::chrome.isInitialized) chrome.refresh()
+    }
+
+    private fun narratePage(page: Int, run: Int, emptyInARow: Int) {
+        val count = source?.pageCount ?: return
+        if (page >= count || emptyInARow >= 3) {
+            if (run == narrationRun) {
+                runOnUiThread {
+                    if (emptyInARow >= 3) toast(tr("No more readable text was found.", "আর পড়ার মতো লেখা পাওয়া যায়নি।"))
+                    stopNarration()
+                }
+            }
+            return
+        }
+        ocrWorker.execute {
+            if (run != narrationRun) return@execute
+            val text = try { recognize(page) } catch (error: Throwable) {
+                runOnUiThread {
+                    toast(tr("Could not scan this page: ", "পৃষ্ঠা স্ক্যান করা যায়নি: ") + (error.localizedMessage ?: ""))
+                    stopNarration()
+                }
+                return@execute
+            }
+            runOnUiThread {
+                if (run != narrationRun || !narrating) return@runOnUiThread
+                val segments = text.split(Regex("\\n\\s*\\n|\\n")).map { it.trim() }.filter { it.length > 1 }
+                if (page != currentPage) goTo(page)
+                if (segments.isEmpty()) {
+                    narratePage(page + 1, run, emptyInARow + 1)
+                } else {
+                    speakSegments(segments, page, run)
+                }
+            }
+        }
+    }
+
+    private fun speakSegments(segments: List<String>, page: Int, run: Int) {
+        val speech = tts ?: return
+        val joined = segments.joinToString(" ")
+        speech.setLanguage(when {
+            VoiceEngines.hasBangla(joined) -> java.util.Locale("bn", "BD")
+            joined.any { it in '\u0600'..'\u06FF' } -> java.util.Locale("ar")
+            else -> java.util.Locale.getDefault()
+        })
+        speech.setSpeechRate(prefs.getFloat("narration_rate", 0.85f).coerceIn(0.5f, 1.5f))
+        speech.setPitch(prefs.getFloat("narration_pitch", 1.0f).coerceIn(0.5f, 1.5f))
+        val last = "comic-$run-$page-${segments.lastIndex}"
+        speech.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == last) runOnUiThread {
+                    if (run == narrationRun && narrating) narratePage(page + 1, run, 0)
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {}
+        })
+        segments.forEachIndexed { index, text ->
+            speech.speak(
+                text,
+                if (index == 0) android.speech.tts.TextToSpeech.QUEUE_FLUSH else android.speech.tts.TextToSpeech.QUEUE_ADD,
+                null, "comic-$run-$page-$index"
+            )
+        }
+    }
+
+    /** Scans one page with Tesseract (the same OCR the PDF reader uses for scanned pages). */
+    private fun recognize(page: Int): String {
+        val languages = OcrEngines.languages(this)
+        var announced = false
+        val dataRoot = OcrModels.ensure(this, languages) { _, _ ->
+            if (!announced) {
+                announced = true
+                runOnUiThread { toast(tr("Downloading text recognition data…", "লেখা চেনার ডেটা ডাউনলোড হচ্ছে…")) }
+            }
+        }
+        val bitmap = decodePage(page, 1600) ?: return ""
+        val tess = com.googlecode.tesseract.android.TessBaseAPI()
+        try {
+            if (!tess.init(dataRoot.absolutePath, languages.joinToString("+"), com.googlecode.tesseract.android.TessBaseAPI.OEM_LSTM_ONLY)) {
+                throw java.io.IOException("Text recognition could not start.")
+            }
+            tess.setPageSegMode(com.googlecode.tesseract.android.TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+            tess.setImage(bitmap)
+            return tess.getUTF8Text().orEmpty().trim()
+        } finally {
+            tess.recycle()
+            bitmap.recycle()
+        }
+    }
+
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun showGoToPage() {
         val count = source?.pageCount ?: return
@@ -314,9 +459,9 @@ class ComicReaderActivity : ComponentActivity() {
 
     /** A tap on the vertical strip: middle toggles the controls, top and bottom scroll a screenful. */
     private fun onStripTap(y: Float, height: Int) {
-        when {
-            y < height / 3f -> recycler.smoothScrollBy(0, -(height * 0.85f).toInt())
-            y > height * 2f / 3f -> recycler.smoothScrollBy(0, (height * 0.85f).toInt())
+        when (ReaderScroll.tapStep(this, ScrollMode.VERTICAL, 0f, y, 0, height)) {
+            -1 -> recycler.smoothScrollBy(0, -(height * 0.85f).toInt())
+            1 -> recycler.smoothScrollBy(0, (height * 0.85f).toInt())
             else -> toggleBars()
         }
     }
@@ -340,23 +485,25 @@ class ComicReaderActivity : ComponentActivity() {
         setPage(page)
     }
 
+    private fun fromComicMode(value: String): ScrollMode = when (value) {
+        MODE_RTL -> ScrollMode.RTL
+        MODE_WEBTOON -> ScrollMode.VERTICAL
+        else -> ScrollMode.LTR
+    }
+
+    private fun toComicMode(value: ScrollMode): String = when (value) {
+        ScrollMode.RTL -> MODE_RTL
+        ScrollMode.VERTICAL -> MODE_WEBTOON
+        ScrollMode.LTR -> MODE_LTR
+    }
+
     private fun showModeDialog() {
-        val labels = arrayOf(
-            tr("Pages, left to right", "পৃষ্ঠা, বাম থেকে ডানে"),
-            tr("Pages, right to left (manga)", "পৃষ্ঠা, ডান থেকে বামে (মাঙ্গা)"),
-            tr("Vertical strip (webtoon)", "লম্বা স্ক্রল (ওয়েবটুন)")
-        )
-        val modes = arrayOf(MODE_LTR, MODE_RTL, MODE_WEBTOON)
-        KDialog(this)
-            .setTitle(tr("Scroll direction", "স্ক্রলের দিক"))
-            .setSingleChoiceItems(labels, modes.indexOf(mode).coerceAtLeast(0)) { _, which ->
-                val chosen = modes[which]
-                prefs.edit().putString("comic_mode_$bookKey", chosen).putString("comic_mode", chosen).apply()
-                if (chosen != mode) applyMode(chosen, currentPage)
-            }
-            .setNegativeButton(tr("Close", "বন্ধ"), null)
-            .show()
-        chrome.keepVisible()
+        chrome.pauseHide()
+        ReaderScroll.showDialog(this, fromComicMode(mode), { chosen ->
+            ReaderScroll.save(this, bookKey, chosen)
+            val next = toComicMode(chosen)
+            if (next != mode) applyMode(next, currentPage)
+        }) { chrome.keepVisible() }
     }
 
     private fun goTo(page: Int) {
@@ -373,11 +520,9 @@ class ComicReaderActivity : ComponentActivity() {
     }
 
     private fun onPageTap(x: Float, width: Int) {
-        val rtl = mode == MODE_RTL
-        when {
-            x < width / 3f -> step(if (rtl) 1 else -1)
-            x > width * 2f / 3f -> step(if (rtl) -1 else 1)
-            else -> toggleBars()
+        when (val turn = ReaderScroll.tapStep(this, fromComicMode(mode), x, 0f, width, 0)) {
+            0 -> toggleBars()
+            else -> step(turn)
         }
     }
 
@@ -524,6 +669,10 @@ class ComicReaderActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        narrationRun++
+        tts?.stop()
+        tts?.shutdown()
+        ocrWorker.shutdownNow()
         if (::chrome.isInitialized) chrome.destroy()
         decoder.shutdownNow()
         try {

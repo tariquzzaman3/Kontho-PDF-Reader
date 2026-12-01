@@ -31,7 +31,6 @@ enum class ReaderAction(val id: String, val icon: Int, val en: String, val bn: S
 
     /** Whether this button makes sense for a given kind of book. */
     fun appliesTo(kind: BookKind): Boolean = when (this) {
-        READ_ALOUD -> kind != BookKind.COMIC
         COMMENTS -> kind == BookKind.PDF
         TEXT_SIZE -> kind != BookKind.COMIC
         PRINT -> kind == BookKind.PDF

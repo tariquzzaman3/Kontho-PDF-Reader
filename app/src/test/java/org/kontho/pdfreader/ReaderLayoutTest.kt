@@ -55,3 +55,37 @@ class ReaderLayoutTest {
         assertEquals(ReaderLayout.DEFAULT.serialize(), ReaderLayout.parse("").serialize())
     }
 }
+
+class PageTurnTest {
+    @Test
+    fun verticalTapsUseTopAndBottom() {
+        assertEquals(-1, PageTurn.tapStep(ScrollMode.VERTICAL, 500f, 10f, 1000, 2000))
+        assertEquals(1, PageTurn.tapStep(ScrollMode.VERTICAL, 500f, 1900f, 1000, 2000))
+        assertEquals(0, PageTurn.tapStep(ScrollMode.VERTICAL, 500f, 1000f, 1000, 2000))
+    }
+
+    @Test
+    fun sidewaysTapsFollowReadingDirection() {
+        assertEquals(1, PageTurn.tapStep(ScrollMode.LTR, 950f, 10f, 1000, 2000))
+        assertEquals(-1, PageTurn.tapStep(ScrollMode.RTL, 950f, 10f, 1000, 2000))
+        assertEquals(1, PageTurn.tapStep(ScrollMode.RTL, 50f, 10f, 1000, 2000))
+    }
+
+    @Test
+    fun swipesTurnPagesOnlyInSidewaysModes() {
+        assertEquals(1, PageTurn.swipeStep(ScrollMode.LTR, -300f, 20f, 100f))
+        assertEquals(-1, PageTurn.swipeStep(ScrollMode.LTR, 300f, 20f, 100f))
+        assertEquals(1, PageTurn.swipeStep(ScrollMode.RTL, 300f, 20f, 100f))
+        assertEquals(0, PageTurn.swipeStep(ScrollMode.VERTICAL, -300f, 0f, 100f))
+        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -300f, 400f, 100f)) // mostly vertical
+        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -50f, 0f, 100f)) // too short
+    }
+}
+
+class BookFoldersTest {
+    @Test
+    fun parseDropsBlanksAndDuplicates() {
+        assertEquals(listOf("a", "b"), BookFolders.parse("a\n\n b \na\n"))
+        assertEquals(emptyList<String>(), BookFolders.parse(null))
+    }
+}
