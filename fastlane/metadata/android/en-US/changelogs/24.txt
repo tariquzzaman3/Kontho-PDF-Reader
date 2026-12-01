@@ -1,0 +1,1 @@
+Reads DOCX and TXT, scroll and gesture options in every reader, many library folders, a download folder, optional comic read-aloud and a cleaner logo.

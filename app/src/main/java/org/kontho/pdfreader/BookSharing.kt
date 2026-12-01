@@ -15,6 +15,8 @@ import java.io.IOException
 object BookSharing {
     fun mimeFor(name: String): String = when (BookFormats.extensionOf(name)) {
         "epub" -> "application/epub+zip"
+        "txt" -> "text/plain"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "cbz" -> "application/vnd.comicbook+zip"
         "cbr" -> "application/vnd.comicbook-rar"
         "pdf" -> "application/pdf"

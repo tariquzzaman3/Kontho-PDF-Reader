@@ -13,6 +13,7 @@ import java.io.File
 object BookCovers {
     fun load(context: Context, uri: Uri, name: String, maxWidth: Int, maxHeight: Int): Bitmap? {
         val extension = BookFormats.extensionOf(name)
+        if (extension == "txt" || extension == "docx") return null // no cover to show
         return try {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                 // A seekable file descriptor can be opened as a path, which ZIP and RAR readers need.
