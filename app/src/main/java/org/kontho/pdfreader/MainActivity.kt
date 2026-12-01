@@ -279,6 +279,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         openBook(book)
     }
 
+    private var offeredUpdateVersion: String? = null
+
+    /** If the browser finished downloading a newer APK, offer to install it right here. */
+    private fun offerDownloadedUpdate() {
+        if (!preferences.getBoolean("setup_done", false) || !showingLibrary) return
+        val installed = try { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() } catch (_: Exception) { return }
+        Thread {
+            val found = UpdateInstaller.findDownloaded(this, installed) ?: return@Thread
+            mainHandler.post {
+                if (isFinishing || isDestroyed || offeredUpdateVersion == found.version) return@post
+                offeredUpdateVersion = found.version
+                KDialog(this)
+                    .setTitle(tr("Update downloaded", "আপডেট ডাউনলোড হয়েছে"))
+                    .setMessage(tr(
+                        "Kontho ${found.version} is saved in your Downloads folder. Install it now?",
+                        "কণ্ঠ ${found.version} আপনার Downloads ফোল্ডারে আছে। এখনই ইনস্টল করবেন?"
+                    ))
+                    .setNegativeButton(tr("Later", "পরে"), null)
+                    .setPositiveButton(tr("Install", "ইনস্টল")) { _, _ ->
+                        if (!UpdateInstaller.canInstall(this)) {
+                            toast(tr("Allow Kontho to install apps, then come back.", "কণ্ঠকে অ্যাপ ইনস্টলের অনুমতি দিন, তারপর ফিরে আসুন।"))
+                            offeredUpdateVersion = null
+                            UpdateInstaller.requestPermission(this)
+                        } else if (!UpdateInstaller.install(this, found)) {
+                            toast(tr("Could not open the installer.", "ইনস্টলার খোলা যায়নি।"))
+                        }
+                    }
+                    .show()
+            }
+        }.start()
+    }
+
     private fun maybeCheckForUpdatesAutomatically() {
         if (!preferences.getBoolean("setup_done", false)) return
         if (!preferences.getBoolean("auto_check_updates", true)) return
@@ -375,6 +407,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             tts?.setPitch(preferences.getFloat("narration_pitch", 1.0f).coerceIn(0.5f, 1.5f))
         }
         maybeCheckForUpdatesAutomatically()
+        offerDownloadedUpdate()
         applyKeepScreenAwakeFlag()
         val snapshot = currentSettingsSnapshot()
         val folderUri = BookFolders.signature(this)
@@ -696,11 +729,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         // Keep the other folders and the recent books visible if one provider fails.
                     }
                 }
-                // Books Kontho saved into the Downloads folder itself.
-                for ((uri, name) in BookFolders.savedDownloads(this)) {
-                    if (BookAccess.probe(this, uri) == BookAccess.Access.OK) found.getOrPut(uri.toString()) { Book(uri, name) }
-                }
                 // Optional: the whole phone, when the person turned on "All files access".
+                // Scanned first so a book found both ways keeps its folder path.
                 if (AllFilesAccess.enabled(this)) {
                     for ((uri, name, path) in AllFilesAccess.scan(this) { generation != libraryScanGeneration }) {
                         // Skip stale entries (files deleted long ago that the phone still lists).
@@ -709,13 +739,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         found.getOrPut(uri.toString()) { Book(uri, name, path) }
                     }
                 }
+                // Books Kontho saved into the Downloads folder itself.
+                for ((uri, name) in BookFolders.savedDownloads(this)) {
+                    if (BookAccess.probe(this, uri) == BookAccess.Access.OK) found.getOrPut(uri.toString()) { Book(uri, name) }
+                }
             }
 
             if (generation != libraryScanGeneration) return@execute
             // The same file can arrive twice (a recent copy plus the folder scan). Keep one.
             val unique = BookAccess.dedupe(
                 found.values.toList(), { it.uri }, { it.name },
-                { uri -> try { DocumentFile.fromSingleUri(this, uri)?.length() ?: 0L } catch (_: Exception) { 0L } }
+                { uri -> fileSize(uri) }
             )
             val removedDuplicates = unique.size != found.size
             if (removedDuplicates) {
@@ -2573,7 +2607,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     clearBusy()
                     if (extracted.isBlank()) {
                         // A scanned page: read it with OCR so its text can be copied too.
-                        toast("No selectable text on this page. Scanning it with OCR…")
+                        toast("No selectable text on this page. Scanning it to read the text…")
                         scanPageForSelection(pageIndex)
                     } else {
                         pageTextCache[pageIndex] = extracted
@@ -2615,21 +2649,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (pageIndex !in 0 until pageCount) return
         val generation = readerGeneration
         val language = OcrEngines.language(this)
-        setBusy("Scanning OCR page ${pageIndex + 1}…")
+        setBusy("Scanning page ${pageIndex + 1}…")
         worker.execute {
             try {
                 val text = ocrPageText(book.uri, pageIndex, language).trim()
                 mainHandler.post {
                     if (generation != readerGeneration || currentBook?.uri != book.uri || showingLibrary) return@post
                     clearBusy()
-                    if (text.isBlank()) toast("OCR could not find any text on this page.")
+                    if (text.isBlank()) toast("Could not find any text on this page.")
                     else displayPageTextSelectionDialog(pageIndex, text, fromOcr = true)
                 }
             } catch (error: Exception) {
                 mainHandler.post {
                     if (generation == readerGeneration && currentBook?.uri == book.uri) {
                         clearBusy()
-                        toast("OCR failed: ${error.localizedMessage ?: "check your connection and OCR language model"}")
+                        toast("Text scan failed: ${error.localizedMessage ?: "check your connection and language download"}")
                     }
                 }
             }
@@ -2664,7 +2698,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             isAllCaps = false
         }
         val ocrButton = Button(this).apply {
-            text = "Scan page with OCR (scanned or garbled text)"
+            text = "Scan page to read its text (scanned or garbled text)"
             isAllCaps = false
         }
         val selectionContent = LinearLayout(this).apply {
@@ -2676,7 +2710,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (!fromOcr) addView(ocrButton, matchWrap())
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(if (fromOcr) "Scanned text (OCR) · Page ${pageIndex + 1}" else "Select text · Page ${pageIndex + 1}")
+            .setTitle(if (fromOcr) "Scanned text · Page ${pageIndex + 1}" else "Select text · Page ${pageIndex + 1}")
             .setView(selectionContent)
             .setNegativeButton("Back", null)
             .setNeutralButton("Copy", null)
@@ -2768,8 +2802,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (!offlineOcrNoticeShown) {
                     offlineOcrNoticeShown = true
                     toast(
-                        if (isBanglaUi()) "ইন্টারনেট নেই, তাই ফোনের ডিফল্ট ব্যবহার হচ্ছে। অনলাইনে এলে আরও ভালো OCR ডাউনলোড করতে পারবেন।"
-                        else "You are offline, so the phone default is used. Download the better OCR when you are online."
+                        if (isBanglaUi()) "ইন্টারনেট নেই, তাই ফোনের ডিফল্ট ব্যবহার হচ্ছে। অনলাইনে এলে আরও ভালো লেখা স্ক্যান ডাউনলোড করতে পারবেন।"
+                        else "You are offline, so the phone default is used. Download the better text scan when you are online."
                     )
                 }
                 startDeviceDefaultReadAloud()
@@ -2790,10 +2824,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val bn = isBanglaUi()
         val size = ocrDownloadSizeText()
         AlertDialog.Builder(this)
-            .setTitle(if (bn) "আরও ভালো OCR ডাউনলোড করবেন?" else "Download the better OCR?")
+            .setTitle(if (bn) "আরও ভালো লেখা স্ক্যান ডাউনলোড করবেন?" else "Download the better text scan?")
             .setMessage(
-                if (bn) "কণ্ঠ OCR স্ক্যান করা পৃষ্ঠা বাংলা, English ও আরবিতে পড়তে পারে। এটি একবারের ছোট ডাউনলোড (প্রায় $size), এরপর অফলাইনেই চলে।"
-                else "Kontho OCR reads scanned pages in Bangla, English and Arabic. It is a small one-time download (about $size) and then works offline."
+                if (bn) "কণ্ঠ লেখা স্ক্যান স্ক্যান করা পৃষ্ঠা বাংলা, English ও আরবিতে পড়তে পারে। এটি একবারের ছোট ডাউনলোড (প্রায় $size), এরপর অফলাইনেই চলে।"
+                else "Kontho text scan reads scanned pages in Bangla, English and Arabic. It is a small one-time download (about $size) and then works offline."
             )
             .setPositiveButton(if (bn) "ডাউনলোড" else "Download") { _, _ -> downloadOcrThenRead(onSkip) }
             .setNegativeButton(if (bn) "ফোনের ডিফল্ট ব্যবহার করুন" else "Use phone default") { _, _ -> onSkip() }
@@ -2809,7 +2843,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val uri = currentBook?.uri ?: return
         val generation = readerGeneration
         val languages = OcrEngines.language(this).split('+')
-        setBusy("Downloading OCR…", 0)
+        setBusy("Downloading text scan…", 0)
         worker.execute {
             try {
                 OcrModels.ensure(this, languages) { label, percent -> setBusy(label, percent) }
@@ -2821,7 +2855,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 mainHandler.post {
                     clearBusy()
                     if (generation == readerGeneration && currentBook?.uri == uri && !showingLibrary) {
-                        toast("Could not download OCR: ${error.localizedMessage ?: "unknown error"}. Using the phone default.")
+                        toast("Could not download text scan: ${error.localizedMessage ?: "unknown error"}. Using the phone default.")
                         onFailure()
                     }
                 }
@@ -2834,14 +2868,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val languages = OcrEngines.languages(this)
         val stay = {
             toast(
-                if (isBanglaUi()) "এই পৃষ্ঠায় নির্বাচনযোগ্য লেখা নেই। স্ক্যান পড়তে সেটিংস → OCR থেকে কণ্ঠ OCR ডাউনলোড করুন।"
-                else "No selectable text on this page. Download Kontho OCR in Settings → OCR to read scanned pages."
+                if (isBanglaUi()) "এই পৃষ্ঠায় নির্বাচনযোগ্য লেখা নেই। স্ক্যান পড়তে সেটিংস → লেখা স্ক্যান থেকে কণ্ঠ লেখা স্ক্যান ডাউনলোড করুন।"
+                else "No selectable text on this page. Download Kontho text scan in Settings → text scan to read scanned pages."
             )
             showReaderOverlays()
         }
         when {
             OcrModels.isInstalled(this, languages) -> {
-                toast(if (isBanglaUi()) "স্ক্যান করা পৃষ্ঠা, কণ্ঠ OCR দিয়ে পড়া হচ্ছে।" else "Scanned page: reading it with Kontho OCR.")
+                toast(if (isBanglaUi()) "স্ক্যান করা পৃষ্ঠা, কণ্ঠ লেখা স্ক্যান দিয়ে পড়া হচ্ছে।" else "Scanned page: reading it with Kontho text scan.")
                 startOcrReadAloud(pageIndex)
             }
             OcrEngines.isOnline(this) && !OcrEngines.stopAsking(this) -> offerBetterOcrDownload(stay)
@@ -2906,7 +2940,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             speakTextOnCurrentPage(inMemory, requestedPage, "ocr")
             return
         }
-        setBusy("Scanning OCR page ${requestedPage + 1}…")
+        setBusy("Scanning page ${requestedPage + 1}…")
         worker.execute {
             try {
                 val cacheFile = ocrCacheFile(uri, requestedPage, language)
@@ -2931,7 +2965,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         clearBusy()
                         Toast.makeText(
                             this,
-                            "OCR failed: ${error.localizedMessage ?: "check your connection and OCR language model"}",
+                            "Text scan failed: ${error.localizedMessage ?: "check your connection and language download"}",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -3039,11 +3073,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 bitmap.eraseColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
             }
-            if (showProgress) setBusy("Scanning OCR page ${pageIndex + 1}…")
+            if (showProgress) setBusy("Scanning page ${pageIndex + 1}…")
             val tess = TessBaseAPI()
             try {
                 if (!tess.init(dataRoot.absolutePath, language, TessBaseAPI.OEM_LSTM_ONLY)) {
-                    throw IOException("Tesseract could not initialize the selected OCR language.")
+                    throw IOException("Tesseract could not initialize the selected text scan language.")
                 }
 
                 // These scanned book pages are usually single-column but can
@@ -3134,7 +3168,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (mode == "ocr") continuousNarrationSession = false
             clearBusy()
             if (mode == "ocr") {
-                toast("OCR found no readable text on this page.")
+                toast("Text scan found no readable text on this page.")
                 showReaderOverlays()
             } else {
                 handleScannedPageWithoutOcr(pageIndex)
@@ -3692,6 +3726,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun libraryCacheFile() = File(filesDir, "library_cache.json")
+
+    /** Size of a book however it is addressed (file path, media entry or folder grant); 0 if unknown. */
+    private fun fileSize(uri: Uri): Long = try {
+        if (uri.scheme == "file") {
+            java.io.File(uri.path.orEmpty()).length()
+        } else {
+            val fromProvider = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
+            if (fromProvider > 0L) fromProvider else DocumentFile.fromSingleUri(this, uri)?.length() ?: 0L
+        }
+    } catch (_: Exception) { 0L }
 
     private fun saveLibraryCache(list: List<Book>) {
         try {

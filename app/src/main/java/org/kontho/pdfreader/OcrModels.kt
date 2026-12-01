@@ -64,7 +64,7 @@ object OcrEngines {
     }
 
     fun title(context: Context, engine: String): String = when (engine) {
-        KONTHO -> VoiceEngines.t(context, "Kontho OCR", "কণ্ঠ OCR")
+        KONTHO -> VoiceEngines.t(context, "Kontho text scan", "কণ্ঠ লেখা স্ক্যান")
         else -> VoiceEngines.t(context, "Phone default", "ফোনের ডিফল্ট")
     }
 
@@ -165,13 +165,13 @@ object OcrModels {
             "tessdata_fast", "87416418657359cb625c412a48b6e1d6d41c29bd",
             1_432_056L, "c8d129c67821c1592cac46836686b057ecc203dc"
         )
-        else -> throw IOException("No trusted OCR model is configured for $repository/$code.")
+        else -> throw IOException("No trusted text scan model is configured for $repository/$code.")
     }
 
     private fun checkLanguages(languages: List<String>): List<String> {
         val unique = languages.distinct()
         if (unique.isEmpty() || unique.size != languages.size || unique.any { it !in ORDER }) {
-            throw IOException("The selected OCR language combination is not supported.")
+            throw IOException("The selected text scan language combination is not supported.")
         }
         return unique
     }
@@ -295,7 +295,7 @@ object OcrModels {
 
     private fun download(root: File, languages: List<String>, repository: String, progress: (String, Int) -> Unit) {
         val tessdata = File(root, "tessdata")
-        if (!tessdata.exists() && !tessdata.mkdirs()) throw IOException("Cannot create the OCR model folder.")
+        if (!tessdata.exists() && !tessdata.mkdirs()) throw IOException("Cannot create the text scan model folder.")
         for (code in languages) {
             val spec = spec(repository, code)
             val model = modelFile(root, code)
@@ -303,7 +303,7 @@ object OcrModels {
 
             val partial = File(tessdata, "$code.traineddata.part")
             if (partial.exists() && !partial.delete()) {
-                throw IOException("Could not clear an incomplete OCR model download.")
+                throw IOException("Could not clear an incomplete text scan model download.")
             }
             val url = URL("https://raw.githubusercontent.com/tesseract-ocr/${spec.repository}/${spec.revision}/$code.traineddata")
             val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -314,13 +314,13 @@ object OcrModels {
             try {
                 connection.connect()
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                    throw IOException("OCR model download returned HTTP ${connection.responseCode}.")
+                    throw IOException("text scan model download returned HTTP ${connection.responseCode}.")
                 }
                 val contentLength = connection.contentLengthLong
                 if (contentLength >= 0L && contentLength != spec.expectedSize) {
-                    throw IOException("The OCR model size did not match the trusted version.")
+                    throw IOException("The text scan model size did not match the trusted version.")
                 }
-                val label = "Downloading OCR model: $code…"
+                val label = "Downloading text scan model: $code…"
                 progress(label, 0)
                 var copied = 0L
                 var lastUpdate = 0L
@@ -333,7 +333,7 @@ object OcrModels {
                             if (count < 0) break
                             copied += count
                             if (copied > spec.expectedSize) {
-                                throw IOException("The OCR model exceeded its expected download size.")
+                                throw IOException("The text scan model exceeded its expected download size.")
                             }
                             output.write(buffer, 0, count)
                             if (copied - lastUpdate >= 256 * 1024) {
@@ -344,10 +344,10 @@ object OcrModels {
                     }
                 }
                 if (copied != spec.expectedSize || !isVerified(partial, spec)) {
-                    throw IOException("The downloaded OCR model failed its integrity check.")
+                    throw IOException("The downloaded text scan model failed its integrity check.")
                 }
-                if (model.exists() && !model.delete()) throw IOException("Could not replace the OCR model.")
-                if (!partial.renameTo(model)) throw IOException("Could not save OCR model.")
+                if (model.exists() && !model.delete()) throw IOException("Could not replace the text scan model.")
+                if (!partial.renameTo(model)) throw IOException("Could not save text scan model.")
                 verified.remove(partial.absolutePath)
                 verified.add(model.absolutePath)
             } catch (error: Exception) {

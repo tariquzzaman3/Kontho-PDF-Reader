@@ -541,21 +541,6 @@ class SettingsActivity : ComponentActivity() {
             startActivity(Intent(this, AppearanceSettingsActivity::class.java))
         }
 
-        val sort = prefs.getString("sort_field", "name") ?: "name"
-        val descending = prefs.getBoolean("sort_descending", false)
-        val sortSummary = when (sort) {
-            "date" -> if (descending) label("Date · newest first", "তারিখ · নতুন আগে") else label("Date · oldest first", "তারিখ · পুরোনো আগে")
-            else -> if (descending) label("Name · descending", "নাম: শেষ থেকে শুরু") else label("Name · ascending", "নাম: শুরু থেকে শেষ")
-        }
-        addRow(label("Sort books", "বই সাজান"), sortSummary) {
-            val items = arrayOf(label("Name · ascending", "নাম: শুরু থেকে শেষ"), label("Name · descending", "নাম: শেষ থেকে শুরু"), label("Date · newest first", "তারিখ · নতুন আগে"), label("Date · oldest first", "তারিখ · পুরোনো আগে"))
-            val selected = when (sort) { "date" -> if (descending) 2 else 3; else -> if (descending) 1 else 0 }
-            KDialog(this).setTitle(label("Sort books", "বই সাজান")).setSingleChoiceItems(items, selected) { dialog, which ->
-                prefs.edit().putString("sort_field", if (which < 2) "name" else "date").putBoolean("sort_descending", which == 1 || which == 2).apply()
-                dialog.dismiss(); render()
-            }.setNegativeButton(label("Cancel", "বাতিল"), null).show()
-        }
-
         addSection(label("READING", "পাঠ"))
         addRow(
             label("Reading voice", "পাঠের কণ্ঠ"),
@@ -576,9 +561,9 @@ class SettingsActivity : ComponentActivity() {
         } else {
             OcrEngines.title(this, ocrEngine)
         }
-        addRow(label("OCR", "OCR"), ocrSummary + "\n" + label(
-            "Engine, languages, download and text cache limit",
-            "ইঞ্জিন, ভাষা, ডাউনলোড ও লেখার ক্যাশ সীমা"
+        addRow(label("Text scan", "লেখা স্ক্যান"), ocrSummary + "\n" + label(
+            "Read text from scanned pages: language, download and saved text",
+            "স্ক্যান করা পাতা থেকে লেখা পড়া: ভাষা, ডাউনলোড ও সংরক্ষিত লেখা"
         )) {
             startActivity(Intent(this, OcrSettingsActivity::class.java))
         }
