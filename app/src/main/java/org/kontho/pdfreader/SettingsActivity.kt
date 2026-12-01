@@ -331,7 +331,7 @@ class SettingsActivity : ComponentActivity() {
                 val allFilesCard = choiceCard(
                     if (allFilesOn) "✓" else "🔍",
                     if (allFilesOn) label("All files access is on", "সব ফাইলের অ্যাক্সেস চালু")
-                        else label("Or allow All files access", "অথবা সব ফাইলের অ্যাক্সেস দিন"),
+                        else label("Can't pick a folder? Allow All files access", "ফোল্ডার বাছা যাচ্ছে না? সব ফাইলের অ্যাক্সেস দিন"),
                     allFilesOn
                 ) {
                     if (!allFilesOn) AllFilesAccess.request(this)
@@ -340,7 +340,7 @@ class SettingsActivity : ComponentActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(110)
                 ).apply { bottomMargin = dp(10) })
                 val caption = TextView(this).apply {
-                    text = label("Where are your books? Choose folders, or let Kontho scan the whole phone (including Downloads). You can change this later in Settings.", "আপনার বই কোথায়? ফোল্ডার বাছুন, অথবা কণ্ঠকে পুরো ফোন (Downloads সহ) স্ক্যান করতে দিন। পরে সেটিংসে বদলাতে পারবেন।")
+                    text = label("Choose the folder or folders that hold your books. Some Android versions do not let you pick the Downloads folder: in that case allow All files access instead and Kontho will find every supported file on your internal storage and SD card. You can change this later in Settings.", "আপনার বইয়ের ফোল্ডার বা ফোল্ডারগুলো বাছুন। কিছু অ্যান্ড্রয়েডে Downloads ফোল্ডার বাছা যায় না: তখন সব ফাইলের অ্যাক্সেস দিন, কণ্ঠ ইন্টারনাল স্টোরেজ ও SD কার্ডের সব সমর্থিত ফাইল খুঁজে নেবে। পরে সেটিংসে বদলাতে পারবেন।")
                     textSize = 14f
                     gravity = Gravity.CENTER
                     setTextColor(muted)
@@ -713,8 +713,8 @@ class SettingsActivity : ComponentActivity() {
             label("All files access", "সব ফাইলের অ্যাক্সেস"),
             if (allFiles) label("On · Kontho finds books anywhere on the phone · tap to turn off",
                 "চালু · কণ্ঠ ফোনের যেকোনো জায়গায় বই খোঁজে · বন্ধ করতে ট্যাপ করুন")
-            else label("Off · an alternative to choosing folders: lets Kontho scan the whole phone, including Downloads · tap to allow",
-                "বন্ধ · ফোল্ডার বাছার বদলে: কণ্ঠ পুরো ফোন, Downloads সহ, স্ক্যান করতে পারবে · অনুমতি দিতে ট্যাপ করুন")
+            else label("Off · use this if your phone will not let you pick the Downloads folder: Kontho then finds every supported file on internal storage and the SD card · tap to allow",
+                "বন্ধ · আপনার ফোনে Downloads ফোল্ডার বাছা না গেলে এটি ব্যবহার করুন: তখন কণ্ঠ ইন্টারনাল স্টোরেজ ও SD কার্ডের সব সমর্থিত ফাইল খুঁজে নেবে · অনুমতি দিতে ট্যাপ করুন")
         ) {
             if (allFiles) {
                 AllFilesAccess.setWanted(this, false)

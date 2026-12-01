@@ -686,7 +686,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 for ((uri, name) in BookFolders.savedDownloads(this)) found.getOrPut(uri.toString()) { Book(uri, name) }
                 // Optional: the whole phone, when the person turned on "All files access".
                 if (AllFilesAccess.enabled(this)) {
-                    for ((uri, name) in AllFilesAccess.scan { generation != libraryScanGeneration }) {
+                    for ((uri, name) in AllFilesAccess.scan(this) { generation != libraryScanGeneration }) {
                         found.getOrPut(uri.toString()) { Book(uri, name) }
                     }
                 }

@@ -21,7 +21,7 @@ import java.io.File
 object AllFilesAccess {
     private const val KEY = "all_files_scan"
     private const val MAX_DEPTH = 6
-    private const val MAX_FILES = 5000
+    private const val MAX_FILES = 8000
 
     private fun prefs(context: Context) = context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE)
 
@@ -53,10 +53,24 @@ object AllFilesAccess {
         }
     }
 
-    /** Every book file under shared storage (skipping Android/ and hidden folders). Call off the main thread. */
-    fun scan(shouldStop: () -> Boolean): List<Pair<Uri, String>> {
+    /** The internal storage plus any SD card or USB drive that is mounted. */
+    fun storageRoots(context: Context): List<File> {
+        val roots = LinkedHashSet<File>()
+        Environment.getExternalStorageDirectory()?.let { roots += it }
+        try {
+            for (dir in context.getExternalFilesDirs(null)) {
+                val path = dir?.absolutePath ?: continue
+                val cut = path.indexOf("/Android/data")
+                if (cut > 0) roots += File(path.substring(0, cut))
+            }
+        } catch (_: Exception) {
+        }
+        return roots.filter { it.isDirectory }
+    }
+
+    /** Every book file on the internal storage and SD card (skipping Android/ and hidden folders). Call off the main thread. */
+    fun scan(context: Context, shouldStop: () -> Boolean): List<Pair<Uri, String>> {
         val out = ArrayList<Pair<Uri, String>>()
-        val root = Environment.getExternalStorageDirectory() ?: return out
         fun walk(dir: File, depth: Int) {
             if (shouldStop() || out.size >= MAX_FILES || depth > MAX_DEPTH) return
             val children = try { dir.listFiles() } catch (_: SecurityException) { null } ?: return
@@ -72,7 +86,7 @@ object AllFilesAccess {
                 }
             }
         }
-        walk(root, 0)
+        for (root in storageRoots(context)) walk(root, 0)
         return out
     }
 
