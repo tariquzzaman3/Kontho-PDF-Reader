@@ -32,7 +32,8 @@ class BookFormatsTest {
         assertEquals("epub", BookFormats.extensionForMime("application/epub+zip"))
         assertEquals("cbz", BookFormats.extensionForMime("application/x-cbz"))
         assertEquals("cbr", BookFormats.extensionForMime("application/vnd.comicbook-rar"))
-        assertNull(BookFormats.extensionForMime("text/plain"))
+        assertEquals("txt", BookFormats.extensionForMime("text/plain"))
+        assertNull(BookFormats.extensionForMime("image/png"))
     }
 
     @Test
