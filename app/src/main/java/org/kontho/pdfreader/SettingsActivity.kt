@@ -318,16 +318,29 @@ class SettingsActivity : ComponentActivity() {
                 val selectedFolder = BookFolders.signature(this).ifBlank { null }
                 val folderCard = choiceCard(
                     if (selectedFolder.isNullOrBlank()) "📁" else "✓",
-                    if (selectedFolder.isNullOrBlank()) label("Choose PDF folder", "PDF ফোল্ডার বাছুন") else label("Folder selected", "ফোল্ডার নির্বাচিত"),
+                    if (selectedFolder.isNullOrBlank()) label("Choose book folders", "বইয়ের ফোল্ডার বাছুন") else label("Folder selected", "ফোল্ডার নির্বাচিত"),
                     !selectedFolder.isNullOrBlank()
                 ) {
                     chooseSetupBooks.launch(null)
                 }
                 content.addView(folderCard, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(130)
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(110)
+                ).apply { bottomMargin = dp(10) })
+                // The other way to find books: let Kontho scan the whole phone (optional).
+                val allFilesOn = AllFilesAccess.enabled(this)
+                val allFilesCard = choiceCard(
+                    if (allFilesOn) "✓" else "🔍",
+                    if (allFilesOn) label("All files access is on", "সব ফাইলের অ্যাক্সেস চালু")
+                        else label("Or allow All files access", "অথবা সব ফাইলের অ্যাক্সেস দিন"),
+                    allFilesOn
+                ) {
+                    if (!allFilesOn) AllFilesAccess.request(this)
+                }
+                content.addView(allFilesCard, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(110)
                 ).apply { bottomMargin = dp(10) })
                 val caption = TextView(this).apply {
-                    text = label("PDF folder", "PDF ফোল্ডার")
+                    text = label("Where are your books? Choose folders, or let Kontho scan the whole phone (including Downloads). You can change this later in Settings.", "আপনার বই কোথায়? ফোল্ডার বাছুন, অথবা কণ্ঠকে পুরো ফোন (Downloads সহ) স্ক্যান করতে দিন। পরে সেটিংসে বদলাতে পারবেন।")
                     textSize = 14f
                     gravity = Gravity.CENTER
                     setTextColor(muted)
@@ -445,6 +458,8 @@ class SettingsActivity : ComponentActivity() {
         super.onResume()
         // Summaries (voice, OCR) can change in their own screens.
         if (mainShown) render()
+        // In the first-run setup, show the result of the permission screen the person just came back from.
+        else if (firstRun && !prefs.getBoolean("setup_done", false)) renderSetupStep()
     }
 
     private fun render() {
