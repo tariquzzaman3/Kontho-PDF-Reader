@@ -318,16 +318,29 @@ class SettingsActivity : ComponentActivity() {
                 val selectedFolder = BookFolders.signature(this).ifBlank { null }
                 val folderCard = choiceCard(
                     if (selectedFolder.isNullOrBlank()) "📁" else "✓",
-                    if (selectedFolder.isNullOrBlank()) label("Choose PDF folder", "PDF ফোল্ডার বাছুন") else label("Folder selected", "ফোল্ডার নির্বাচিত"),
+                    if (selectedFolder.isNullOrBlank()) label("Choose book folders", "বইয়ের ফোল্ডার বাছুন") else label("Folder selected", "ফোল্ডার নির্বাচিত"),
                     !selectedFolder.isNullOrBlank()
                 ) {
                     chooseSetupBooks.launch(null)
                 }
                 content.addView(folderCard, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(130)
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(110)
+                ).apply { bottomMargin = dp(10) })
+                // The other way to find books: let Kontho scan the whole phone (optional).
+                val allFilesOn = AllFilesAccess.enabled(this)
+                val allFilesCard = choiceCard(
+                    if (allFilesOn) "✓" else "🔍",
+                    if (allFilesOn) label("All files access is on", "সব ফাইলের অ্যাক্সেস চালু")
+                        else label("Can't pick a folder? Allow All files access", "ফোল্ডার বাছা যাচ্ছে না? সব ফাইলের অ্যাক্সেস দিন"),
+                    allFilesOn
+                ) {
+                    if (!allFilesOn) AllFilesAccess.request(this)
+                }
+                content.addView(allFilesCard, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(110)
                 ).apply { bottomMargin = dp(10) })
                 val caption = TextView(this).apply {
-                    text = label("PDF folder", "PDF ফোল্ডার")
+                    text = label("Choose the folder or folders that hold your books. Some Android versions do not let you pick the Downloads folder: in that case allow All files access instead and Kontho will find every supported file on your internal storage and SD card. You can change this later in Settings.", "আপনার বইয়ের ফোল্ডার বা ফোল্ডারগুলো বাছুন। কিছু অ্যান্ড্রয়েডে Downloads ফোল্ডার বাছা যায় না: তখন সব ফাইলের অ্যাক্সেস দিন, কণ্ঠ ইন্টারনাল স্টোরেজ ও SD কার্ডের সব সমর্থিত ফাইল খুঁজে নেবে। পরে সেটিংসে বদলাতে পারবেন।")
                     textSize = 14f
                     gravity = Gravity.CENTER
                     setTextColor(muted)
@@ -445,6 +458,8 @@ class SettingsActivity : ComponentActivity() {
         super.onResume()
         // Summaries (voice, OCR) can change in their own screens.
         if (mainShown) render()
+        // In the first-run setup, show the result of the permission screen the person just came back from.
+        else if (firstRun && !prefs.getBoolean("setup_done", false)) renderSetupStep()
     }
 
     private fun render() {
@@ -693,6 +708,21 @@ class SettingsActivity : ComponentActivity() {
             else label("${folders.size} folder(s) · add or remove · pull down on the library to refresh",
                 "${folders.size}টি ফোল্ডার · যোগ বা বাদ দিন · হালনাগাদ করতে লাইব্রেরিতে নিচে টানুন")
         ) { showFoldersDialog() }
+        val allFiles = AllFilesAccess.enabled(this)
+        addRow(
+            label("All files access", "সব ফাইলের অ্যাক্সেস"),
+            if (allFiles) label("On · Kontho finds books anywhere on the phone · tap to turn off",
+                "চালু · কণ্ঠ ফোনের যেকোনো জায়গায় বই খোঁজে · বন্ধ করতে ট্যাপ করুন")
+            else label("Off · use this if your phone will not let you pick the Downloads folder: Kontho then finds every supported file on internal storage and the SD card · tap to allow",
+                "বন্ধ · আপনার ফোনে Downloads ফোল্ডার বাছা না গেলে এটি ব্যবহার করুন: তখন কণ্ঠ ইন্টারনাল স্টোরেজ ও SD কার্ডের সব সমর্থিত ফাইল খুঁজে নেবে · অনুমতি দিতে ট্যাপ করুন")
+        ) {
+            if (allFiles) {
+                AllFilesAccess.setWanted(this, false)
+                render()
+            } else {
+                AllFilesAccess.request(this)
+            }
+        }
         val download = BookFolders.downloadFolder(this)
         addRow(
             label("Download folder", "ডাউনলোড ফোল্ডার"),
