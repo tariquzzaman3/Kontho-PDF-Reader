@@ -843,11 +843,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun updateViewButton() {
         if (!::viewButton.isInitialized) return
         viewButton.text = when (folderMode()) {
-            "folders" -> label("📁 Folders", "📁 ফোল্ডার")
-            "tree" -> label("🗂 Tree", "🗂 স্তর")
-            else -> label("▦ All files", "▦ সব ফাইল")
+            "folders" -> tr("📁 Folders", "📁 ফোল্ডার")
+            "tree" -> tr("🗂 Tree", "🗂 স্তর")
+            else -> tr("▦ All files", "▦ সব ফাইল")
         }
-        viewButton.contentDescription = label("Change how the library is shown", "লাইব্রেরি দেখানোর ধরন বদলান")
+        viewButton.contentDescription = tr("Change how the library is shown", "লাইব্রেরি দেখানোর ধরন বদলান")
     }
 
     private fun toggleFolderMode() {
@@ -886,29 +886,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (mode == "folders") {
             if (folderPath.isEmpty()) {
                 val groups = LibraryFolders.flat(books, ::segs)
-                libraryCount.text = label("${groups.size} folders", "${groups.size}টি ফোল্ডার")
+                libraryCount.text = tr("${groups.size} folders", "${groups.size}টি ফোল্ডার")
                 for (group in groups) addFolderRow(group.name, group.path, group.items.size) {
                     folderPath = group.segments
                     renderBookGrid()
                 }
                 val unknown = books.count { segs(it).isEmpty() }
-                if (unknown > 0) addFolderRow(label("Other places", "অন্যান্য স্থান"), "", unknown) {
+                if (unknown > 0) addFolderRow(tr("Other places", "অন্যান্য স্থান"), "", unknown) {
                     folderPath = unknownFolder
                     renderBookGrid()
                 }
             } else {
                 val inside = if (folderPath == unknownFolder) books.filter { segs(it).isEmpty() } else books.filter { segs(it) == folderPath }
-                libraryCount.text = if (folderPath == unknownFolder) label("Other places", "অন্যান্য স্থান") else folderPath.joinToString(" / ")
-                addUpRow(label("All folders", "সব ফোল্ডার")) { folderPath = emptyList(); renderBookGrid() }
+                libraryCount.text = if (folderPath == unknownFolder) tr("Other places", "অন্যান্য স্থান") else folderPath.joinToString(" / ")
+                addUpRow(tr("All folders", "সব ফোল্ডার")) { folderPath = emptyList(); renderBookGrid() }
                 inside.forEach { addBookCard(it) }
             }
         } else {
             val level = LibraryFolders.level(books, ::segs, folderPath)
-            libraryCount.text = if (folderPath.isEmpty()) label("${level.folders.size} folders · ${level.files.size} files", "${level.folders.size}টি ফোল্ডার · ${level.files.size}টি ফাইল")
+            libraryCount.text = if (folderPath.isEmpty()) tr("${level.folders.size} folders · ${level.files.size} files", "${level.folders.size}টি ফোল্ডার · ${level.files.size}টি ফাইল")
                 else folderPath.joinToString(" / ")
             if (folderPath.isNotEmpty()) {
                 val parent = folderPath.dropLast(1)
-                addUpRow(if (parent.isEmpty()) label("All folders", "সব ফোল্ডার") else parent.last()) {
+                addUpRow(if (parent.isEmpty()) tr("All folders", "সব ফোল্ডার") else parent.last()) {
                     folderPath = parent
                     renderBookGrid()
                 }
@@ -962,7 +962,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
-            contentDescription = label("Back to ", "ফিরে যান: ") + parentName
+            contentDescription = tr("Back to ", "ফিরে যান: ") + parentName
         }
         libraryGrid.addView(row, fullWidthCell())
     }
