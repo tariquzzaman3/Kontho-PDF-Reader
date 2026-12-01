@@ -33,7 +33,7 @@ object ReaderTheme {
         val prefs = context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString("reader_theme", null)
         if (saved != null && saved in ALL) return saved
-        return if (prefs.getBoolean("pdf_invert_colors", false)) INVERTED else AUTO
+        return if (prefs.getBoolean("pdf_invert_colors", false)) INVERTED else LIGHT
     }
 
     fun save(context: Context, theme: String) {
