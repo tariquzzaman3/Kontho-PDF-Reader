@@ -49,7 +49,9 @@ object AllFilesAccess {
                 activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             }
         } else {
-            activity.requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 4711)
+            activity.requestPermissions(
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 4711
+            )
         }
     }
 
