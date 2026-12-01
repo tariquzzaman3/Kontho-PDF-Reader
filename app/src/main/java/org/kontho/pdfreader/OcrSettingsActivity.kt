@@ -22,7 +22,7 @@ import java.io.File
 import java.util.Locale
 
 /**
- * "OCR" screen under Settings → Reading: pick how scanned pages are read. Best first:
+ * "text scan" screen under Settings → Reading: pick how scanned pages are read. Best first:
  *   1. Kontho OCR     (Bangla, English, Arabic; small one-time download, then offline)
  *   2. Phone default  (text already inside the PDF; works now, offline)
  * The text-cache limit lives here too.
@@ -78,7 +78,7 @@ class OcrSettingsActivity : ComponentActivity() {
             LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
         )
         header.addView(
-            Ui.text(this, "OCR", 22f, palette.text, bold = true),
+            Ui.text(this, "Text scan", 22f, palette.text, bold = true),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         root.addView(header, LinearLayout.LayoutParams(
@@ -104,7 +104,7 @@ class OcrSettingsActivity : ComponentActivity() {
         // Better on top.
         addCard(
             OcrEngines.KONTHO,
-            t("Kontho OCR", "কণ্ঠ OCR"),
+            t("Kontho text scan", "কণ্ঠ লেখা স্ক্যান"),
             t("Best", "সেরা"),
             t("Reads pictures of pages in Bangla, English and Arabic. Small one-time download.",
                 "ছবির পৃষ্ঠা বাংলা, English ও আরবিতে পড়ে। একবারের ছোট ডাউনলোড।")
@@ -358,7 +358,7 @@ class OcrSettingsActivity : ComponentActivity() {
                 body.addView(
                     Ui.primaryButton(
                         this, palette,
-                        if (state is OcrModels.State.Failed) t("Try again", "আবার চেষ্টা") else t("Download OCR", "OCR ডাউনলোড")
+                        if (state is OcrModels.State.Failed) t("Try again", "আবার চেষ্টা") else t("Download text scan", "লেখা স্ক্যান ডাউনলোড")
                     ) {
                         if (!OcrEngines.isOnline(this)) {
                             toast(t("No internet connection. Connect and try again.",
@@ -388,9 +388,9 @@ class OcrSettingsActivity : ComponentActivity() {
     private fun buildDeviceBody(body: LinearLayout) {
         body.addView(note(
             t("Fast and offline, with nothing to download. It cannot read pages that are only pictures. " +
-                "If you open a scanned page, Kontho uses Kontho OCR when it is downloaded, or offers it when you are online.",
+                "If you open a scanned page, Kontho uses its text scan when it is downloaded, or offers it when you are online.",
                 "দ্রুত ও অফলাইনে চলে, কিছু ডাউনলোড করতে হয় না। শুধু ছবি থাকা পৃষ্ঠা পড়তে পারে না। " +
-                    "স্ক্যান করা পৃষ্ঠা খুললে কণ্ঠ OCR ডাউনলোড করা থাকলে সেটি ব্যবহার করে, অনলাইনে থাকলে ডাউনলোডের প্রস্তাব দেয়।")
+                    "স্ক্যান করা পৃষ্ঠা খুললে কণ্ঠ লেখা স্ক্যান ডাউনলোড করা থাকলে সেটি ব্যবহার করে, অনলাইনে থাকলে ডাউনলোডের প্রস্তাব দেয়।")
         ))
     }
 
@@ -402,7 +402,7 @@ class OcrSettingsActivity : ComponentActivity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = Ui.shape(palette.surface, dp(18).toFloat(), palette.outline, dp(1))
         }
-        outer.addView(Ui.text(this, t("OCR text cache limit", "OCR লেখার ক্যাশ সীমা"), 17f, palette.text, bold = true))
+        outer.addView(Ui.text(this, t("text scan text cache limit", "লেখা স্ক্যান লেখার ক্যাশ সীমা"), 17f, palette.text, bold = true))
         outer.addView(
             Ui.text(
                 this,
@@ -443,7 +443,7 @@ class OcrSettingsActivity : ComponentActivity() {
             t("Reads the next scanned page while this one is spoken, so there is no pause.", "এই পৃষ্ঠা পড়ার সময় পরের পৃষ্ঠা স্ক্যান করে রাখে, তাই থামতে হয় না।")
         )
         option(
-            t("Keep OCR text until the book is deleted", "বই মুছে ফেলা পর্যন্ত OCR লেখা রাখুন"), "ocr_keep_cache",
+            t("Keep text scan text until the book is deleted", "বই মুছে ফেলা পর্যন্ত লেখা স্ক্যান লেখা রাখুন"), "ocr_keep_cache",
             t("When off, a book's scanned text is cleared when you leave that book.", "বন্ধ করলে বই বন্ধ করার সময় সেই বইয়ের স্ক্যান করা লেখা মুছে যায়।")
         )
         cacheBody = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -489,13 +489,13 @@ class OcrSettingsActivity : ComponentActivity() {
         val saved = prefs.getInt(OcrEngines.KEY_CACHE_LIMIT_MB, 50)
         val selected = limitChoices.indexOf(saved).let { if (it >= 0) it else 2 }
         KDialog(this)
-            .setTitle(t("Maximum OCR text cache", "OCR লেখার ক্যাশের সর্বোচ্চ আকার"))
+            .setTitle(t("Maximum text scan text cache", "লেখা স্ক্যান লেখার ক্যাশের সর্বোচ্চ আকার"))
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 val limitMb = limitChoices[which]
                 prefs.edit().putInt(OcrEngines.KEY_CACHE_LIMIT_MB, limitMb).apply()
                 trimCache(limitMb)
                 dialog.dismiss()
-                toast(t("OCR cache limit saved", "OCR ক্যাশের সীমা সংরক্ষিত"))
+                toast(t("text scan cache limit saved", "লেখা স্ক্যান ক্যাশের সীমা সংরক্ষিত"))
                 fillCache()
             }
             .setNegativeButton(t("Cancel", "বাতিল"), null)
@@ -508,7 +508,7 @@ class OcrSettingsActivity : ComponentActivity() {
         // The reader keeps recent pages in memory; this tells it to drop them.
         getSharedPreferences(Ui.PREFS, MODE_PRIVATE).edit()
             .putLong(OcrEngines.KEY_CACHE_CLEARED_AT, System.currentTimeMillis()).apply()
-        toast(t("OCR cache cleared.", "OCR ক্যাশ মুছে ফেলা হয়েছে।"))
+        toast(t("text scan cache cleared.", "লেখা স্ক্যান ক্যাশ মুছে ফেলা হয়েছে।"))
         fillCache()
     }
 
