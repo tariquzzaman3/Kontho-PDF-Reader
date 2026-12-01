@@ -38,12 +38,15 @@ class FoldersActivity : PageActivity() {
     }
 
     private fun reload() {
-        if (!::body.isInitialized) return
+        if (!built) return
         body.removeAllViews()
         build()
     }
 
+    private var built = false
+
     override fun build() {
+        built = true
         section(t("FOLDERS KONTHO SCANS", "যে ফোল্ডারে কণ্ঠ বই খোঁজে"))
         val folders = BookFolders.all(this)
         if (folders.isEmpty()) {
