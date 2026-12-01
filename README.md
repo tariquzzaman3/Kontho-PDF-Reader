@@ -1,8 +1,10 @@
 # Kontho PDF Reader
 
-**A Bangla-first Android PDF reader with OCR-based read-aloud for scanned and image-based PDFs.**
+**Kontho (কণ্ঠ) is a free, open-source Android reader for PDF, EPUB, Word (.docx), text (.txt) and comic (CBZ/CBR) files, with a Bangla-first read-aloud and OCR for scanned books.**
 
-Kontho (কণ্ঠ) is an Android application built with Kotlin for reading Bangla, English and Arabic PDFs. Its OCR can recognize these languages on scanned PDF pages—even when a page is stored as an image and does not contain selectable text—and read the recognized content aloud.
+Built with Kotlin for Android and released under the GPL-3.0 licence. Kontho reads Bangla, English and Arabic: it can recognise text on scanned or image-only PDF pages with OCR and read it aloud, and it reads EPUB books, DOCX documents and TXT files aloud too. Every reader looks and works the same: the same ⋮ menu, reading colours (light, dark, sepia, inverted), scroll direction and gestures, and buttons you place where you like.
+
+**Supported files:** PDF · EPUB · DOCX · TXT · CBZ · CBR (comics and manga).
 
 ## Download
 
@@ -48,8 +50,8 @@ This link opens the external support page; no personal bank-account number is pu
 
 ### PDF library and reader
 
-- Import PDFs through Android's document picker or select a folder for the library to scan.
-- **Also reads EPUB books and CBZ/CBR comics and manga** (left-to-right, right-to-left or vertical-strip reading). The same reader controls, reading colours and button row are used for every format. Read aloud works for PDF and EPUB; OCR is for PDFs.
+- Import books through Android's document picker or add as many library folders as you like (and remove them again in Settings → Book folders). Choose a download folder of your own, too.
+- **Also reads EPUB books, Word (.docx) documents, text (.txt) files and CBZ/CBR comics and manga** (left-to-right, right-to-left or vertical-strip reading). The same reader controls, reading colours and button row are used for every format. Read aloud works for PDF and EPUB; OCR is for PDFs.
 - Browse books in grid or list view, sort by name or modification date, and choose a page for a book's thumbnail. During folder scans, each PDF appears as soon as it is discovered; the selected sort order is restored when scanning finishes.
 - Read pages in one continuous vertical scroll and use pinch gestures or the reader menu to adjust zoom.
 - Rotate the reading screen, keep the display awake while a PDF is open, jump to a page, share a PDF, print it, or save a copy.

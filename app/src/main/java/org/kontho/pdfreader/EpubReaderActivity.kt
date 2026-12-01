@@ -124,9 +124,11 @@ class EpubReaderActivity : ComponentActivity() {
 
         Thread({
             try {
-                val file: File = ArchiveCache.fileFor(this, uri, "epub") { percent ->
+                val showProgress = { percent: Int ->
                     runOnUiThread { loadingLabel.text = tr("Opening… $percent%", "খোলা হচ্ছে… $percent%") }
                 }
+                val file: File = if (DocConverter.isConverted(bookName)) DocConverter.epubFor(this, uri, bookName, showProgress)
+                    else ArchiveCache.fileFor(this, uri, "epub", showProgress)
                 val opened = EpubBook.open(file)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) opened.close() else onBookReady(opened)

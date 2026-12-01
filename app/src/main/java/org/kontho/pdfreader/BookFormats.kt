@@ -16,6 +16,8 @@ object BookFormats {
     val PICKER_TYPES = arrayOf(
         "application/pdf",
         "application/epub+zip",
+        "text/plain",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.comicbook+zip",
         "application/vnd.comicbook-rar",
         "application/x-cbz",
@@ -33,13 +35,15 @@ object BookFormats {
 
     fun kindOf(name: String?): BookKind? = when (extensionOf(name)) {
         "pdf" -> BookKind.PDF
-        "epub" -> BookKind.EPUB
+        "epub", "txt", "docx" -> BookKind.EPUB // text and Word files are shown by the EPUB reader
         "cbz", "cbr" -> BookKind.COMIC
         else -> null
     }
 
     fun extensionForMime(mime: String?): String? = when (mime?.lowercase(Locale.ROOT)) {
         "application/epub+zip" -> "epub"
+        "text/plain" -> "txt"
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
         "application/vnd.comicbook+zip", "application/x-cbz" -> "cbz"
         "application/vnd.comicbook-rar", "application/x-cbr" -> "cbr"
         else -> null
