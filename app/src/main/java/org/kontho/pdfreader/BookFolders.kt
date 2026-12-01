@@ -32,9 +32,25 @@ object BookFolders {
         return list.map { Uri.parse(it) }
     }
 
-    /** A single string that changes whenever the set of folders changes. */
+    /** A single string that changes whenever the set of folders (or excluded folders) changes. */
     fun signature(context: Context): String =
-        all(context).joinToString("\n") + if (AllFilesAccess.enabled(context)) "\n*all-files*" else ""
+        all(context).joinToString("\n") +
+            (if (AllFilesAccess.enabled(context)) "\n*all-files*" else "") +
+            excluded(context).joinToString("\n", prefix = "\n*excluded*")
+
+    private const val EXCLUDED = "excluded_folders"
+
+    /** Folders Kontho must not look inside, as ids like `primary:Download/Old`. */
+    fun excluded(context: Context): List<String> = parse(prefs(context).getString(EXCLUDED, null))
+
+    fun exclude(context: Context, folderDocId: String) {
+        val list = excluded(context)
+        if (folderDocId !in list) prefs(context).edit().putString(EXCLUDED, (list + folderDocId).joinToString("\n")).apply()
+    }
+
+    fun include(context: Context, folderDocId: String) {
+        prefs(context).edit().putString(EXCLUDED, excluded(context).filter { it != folderDocId }.joinToString("\n")).apply()
+    }
 
     private fun write(context: Context, list: List<Uri>) {
         prefs(context).edit().putString(KEY, list.joinToString("\n") { it.toString() }).remove(LEGACY).apply()
