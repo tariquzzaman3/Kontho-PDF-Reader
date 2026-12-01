@@ -669,6 +669,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (generation != libraryScanGeneration) return@execute
                     val key = cached.uri.toString()
                     if (found.containsKey(key)) continue
+                    if (cached.path != null && !java.io.File(cached.path).exists()) continue
                     try {
                         if (BookAccess.probe(this, cached.uri) == BookAccess.Access.OK) found[key] = cached
                     } catch (_: Exception) {
@@ -696,10 +697,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
                 // Books Kontho saved into the Downloads folder itself.
-                for ((uri, name) in BookFolders.savedDownloads(this)) found.getOrPut(uri.toString()) { Book(uri, name) }
+                for ((uri, name) in BookFolders.savedDownloads(this)) {
+                    if (BookAccess.probe(this, uri) == BookAccess.Access.OK) found.getOrPut(uri.toString()) { Book(uri, name) }
+                }
                 // Optional: the whole phone, when the person turned on "All files access".
                 if (AllFilesAccess.enabled(this)) {
                     for ((uri, name, path) in AllFilesAccess.scan(this) { generation != libraryScanGeneration }) {
+                        // Skip stale entries (files deleted long ago that the phone still lists).
+                        if (path != null && !java.io.File(path).exists()) continue
+                        if (BookAccess.probe(this, uri) != BookAccess.Access.OK) continue
                         found.getOrPut(uri.toString()) { Book(uri, name, path) }
                     }
                 }
@@ -904,7 +910,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         } else {
             val level = LibraryFolders.level(books, ::segs, folderPath)
-            libraryCount.text = if (folderPath.isEmpty()) tr("${level.folders.size} folders · ${level.files.size} files", "${level.folders.size}টি ফোল্ডার · ${level.files.size}টি ফাইল")
+            libraryCount.text = if (folderPath.isEmpty()) tr("${level.folders.size} folders", "${level.folders.size}টি ফোল্ডার")
                 else folderPath.joinToString(" / ")
             if (folderPath.isNotEmpty()) {
                 val parent = folderPath.dropLast(1)
@@ -917,7 +923,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 folderPath = sub.path
                 renderBookGrid()
             }
-            level.files.forEach { addBookCard(it) }
+            // At the top level these are books whose folder is unknown; they stay in All files.
+            if (folderPath.isNotEmpty()) level.files.forEach { addBookCard(it) }
         }
     }
 
