@@ -59,6 +59,7 @@ class EpubReaderActivity : ComponentActivity() {
     private var pendingRatio: Float? = null
     private var textZoom = 110
     private var horizontal = false
+    private var scrollMode = ScrollMode.VERTICAL
 
     private lateinit var root: FrameLayout
     private lateinit var web: ReaderWebView
@@ -87,7 +88,7 @@ class EpubReaderActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        KeepAwake.apply(window, this)
 
         val uri = intent.data ?: intent.getStringExtra(BookFormats.EXTRA_URI)?.let { Uri.parse(it) }
         bookName = intent.getStringExtra(BookFormats.EXTRA_NAME) ?: uri?.lastPathSegment ?: "Book"
@@ -99,8 +100,10 @@ class EpubReaderActivity : ComponentActivity() {
         bookKey = BookFormats.key(uri)
         textZoom = prefs.getInt("epub_zoom", 110)
         continuous = prefs.getBoolean("epub_continuous", true)
-        horizontal = (prefs.getString("epub_direction_$bookKey", null)
+        val legacyHorizontal = (prefs.getString("epub_direction_$bookKey", null)
             ?: prefs.getString("epub_direction", "vertical")) == "horizontal"
+        scrollMode = ReaderScroll.mode(this, bookKey, if (legacyHorizontal) ScrollMode.LTR else ScrollMode.VERTICAL)
+        horizontal = scrollMode.horizontal
 
         root = FrameLayout(this)
         setContentView(root)
@@ -191,8 +194,9 @@ class EpubReaderActivity : ComponentActivity() {
             }
 
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                if (!horizontal) return false
-                if (kotlin.math.abs(vx) > kotlin.math.abs(vy)) turn(if (vx < 0) 1 else -1)
+                if (!horizontal || e1 == null) return false
+                val step = PageTurn.swipeStep(scrollMode, e2.x - e1.x, e2.y - e1.y, Ui.dp(this@EpubReaderActivity, 48).toFloat())
+                if (step != 0) turn(step)
                 return true
             }
         })
@@ -374,21 +378,8 @@ class EpubReaderActivity : ComponentActivity() {
     }
 
     private fun onTapAt(x: Float, y: Float) {
-        if (horizontal) {
-            val w = web.width
-            when {
-                x < w / 3f -> turn(-1)
-                x > w * 2f / 3f -> turn(1)
-                else -> chrome.toggle()
-            }
-        } else {
-            val h = web.height
-            when {
-                y < h / 3f -> turn(-1)
-                y > h * 2f / 3f -> turn(1)
-                else -> chrome.toggle()
-            }
-        }
+        val step = ReaderScroll.tapStep(this, scrollMode, x, y, web.width, web.height)
+        if (step == 0) chrome.toggle() else turn(step)
     }
 
     /** Next (1) or previous (-1) page; past the end of a chapter it goes on to the next chapter. */
@@ -446,6 +437,12 @@ class EpubReaderActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- chrome
 
+    private fun toggleKeepAwake() {
+        val on = KeepAwake.toggle(this)
+        KeepAwake.apply(window, this)
+        toast(KeepAwake.message(this, on))
+    }
+
     private fun buildChrome() {
         val actions = LinkedHashMap<ReaderAction, () -> Unit>()
         actions[ReaderAction.READ_ALOUD] = { toggleNarration() }
@@ -456,16 +453,18 @@ class EpubReaderActivity : ComponentActivity() {
         actions[ReaderAction.TEXT_SIZE] = { showTextDialog() }
         actions[ReaderAction.THEME] = { showTheme() }
         actions[ReaderAction.DIRECTION] = { showDirectionDialog() }
+        actions[ReaderAction.KEEP_AWAKE] = { toggleKeepAwake() }
+        actions[ReaderAction.SETTINGS] = { startActivity(Intent(this, SettingsActivity::class.java)) }
         chrome = ReaderChrome(
             this, root, BookKind.EPUB, book?.title ?: BookFormats.title(bookName),
             ReaderChrome.Handlers(
                 onBack = { finish() },
                 onMenu = { showMenu() },
-                onContents = { showContents() },
-                onTextSize = { showTextDialog() },
-                onTheme = { showTheme() },
                 actions = actions,
-                isActive = { it == ReaderAction.READ_ALOUD && narrating && !narrationPaused }
+                isActive = {
+                    (it == ReaderAction.READ_ALOUD && narrating && !narrationPaused) ||
+                        (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this))
+                }
             )
         )
         updateChapterLabel()
@@ -508,57 +507,37 @@ class EpubReaderActivity : ComponentActivity() {
 
     private fun showMenu() {
         chrome.pauseHide()
+        // Same list as the PDF menu (plus the two scrolling choices that only books have).
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += tr("Scroll direction…", "স্ক্রলের দিক…") to { showDirectionDialog() }
-        items += tr("Reading colours…", "পড়ার রং…") to { showTheme() }
-        items += (if (continuous) tr("Continuous scrolling: On", "নিরবচ্ছিন্ন স্ক্রল: চালু")
-            else tr("Continuous scrolling: Off", "নিরবচ্ছিন্ন স্ক্রল: বন্ধ")) to { toggleContinuous() }
-        items += tr("Text size…", "লেখার আকার…") to { showTextDialog() }
-        items += tr("Contents", "সূচিপত্র") to { showContents() }
         items += (if (narrating) tr("Stop reading aloud", "পড়া বন্ধ করুন") else tr("Read aloud", "পড়ে শোনান")) to {
             if (narrating) stopNarration() else startNarration(fromStart = false)
         }
+        items += tr("Go to chapter", "অধ্যায়ে যান") to { showContents() }
+        items += tr("Scroll & gestures…", "স্ক্রল ও জেসচার…") to { showDirectionDialog() }
         items += tr("Rotate screen", "স্ক্রিন ঘোরান") to { rotate() }
-        items += tr("Share", "শেয়ার") to { bookUri?.let { BookSharing.share(this, it, bookName) } }
-        items += tr("Download", "ডাউনলোড") to { bookUri?.let { BookSharing.download(this, it, bookName) } }
-        items += tr("Safe reading (scripts and internet off)", "নিরাপদ পড়া (স্ক্রিপ্ট ও ইন্টারনেট বন্ধ)") to { showSafetyNote() }
+        items += (if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
+            else tr("Keep screen awake", "স্ক্রিন জাগিয়ে রাখুন")) to { toggleKeepAwake() }
+        items += (if (continuous) tr("Continuous scrolling: On", "নিরবচ্ছিন্ন স্ক্রল: চালু")
+            else tr("Continuous scrolling: Off", "নিরবচ্ছিন্ন স্ক্রল: বন্ধ")) to { toggleContinuous() }
+        items += tr("Share book", "বই শেয়ার করুন") to { bookUri?.let { BookSharing.share(this, it, bookName) } }
+        items += tr("Download book", "বই ডাউনলোড") to { bookUri?.let { BookSharing.download(this, it, bookName) } }
+        items += tr("Settings", "সেটিংস") to { startActivity(Intent(this, SettingsActivity::class.java)) }
         ReaderChrome.showMenu(this, tr("Menu", "মেনু"), items) { chrome.keepVisible() }
-    }
-
-    private fun showSafetyNote() {
-        KDialog(this)
-            .setTitle(tr("Safe reading", "নিরাপদ পড়া"))
-            .setMessage(
-                tr(
-                    "Books are shown with scripts and internet access switched off, and they cannot reach other files on your phone. Links to websites open in your browser only when you tap them. This protection is always on.",
-                    "বই দেখানোর সময় স্ক্রিপ্ট ও ইন্টারনেট বন্ধ থাকে, আর বই আপনার ফোনের অন্য ফাইল দেখতে পারে না। ওয়েবসাইটের লিংকে ট্যাপ করলে তবেই ব্রাউজারে খোলে। এই সুরক্ষা সবসময় চালু থাকে।"
-                )
-            )
-            .setPositiveButton(tr("OK", "ঠিক আছে")) { _, _ -> chrome.keepVisible() }
-            .show()
     }
 
     private fun showDirectionDialog() {
         chrome.pauseHide()
-        val labels = arrayOf(
-            tr("Top to bottom (scroll)", "উপর থেকে নিচে (স্ক্রল)"),
-            tr("Left to right (pages)", "বাম থেকে ডানে (পৃষ্ঠা)")
-        )
-        KDialog(this)
-            .setTitle(tr("Scroll direction", "স্ক্রলের দিক"))
-            .setSingleChoiceItems(labels, if (horizontal) 1 else 0) { _, which ->
-                val wantHorizontal = which == 1
-                prefs.edit().putString("epub_direction_$bookKey", if (wantHorizontal) "horizontal" else "vertical")
-                    .putString("epub_direction", if (wantHorizontal) "horizontal" else "vertical").apply()
-                if (wantHorizontal != horizontal) {
-                    val ratio = position()
-                    horizontal = wantHorizontal
-                    openWindow(pageWindow.first, ratio, null)
-                }
-                chrome.keepVisible()
+        ReaderScroll.showDialog(this, scrollMode, { chosen ->
+            ReaderScroll.save(this, bookKey, chosen)
+            val wantHorizontal = chosen.horizontal
+            val changedLayout = wantHorizontal != horizontal
+            scrollMode = chosen
+            if (changedLayout) {
+                val ratio = position()
+                horizontal = wantHorizontal
+                openWindow(pageWindow.first, ratio, null)
             }
-            .setNegativeButton(tr("Close", "বন্ধ")) { _, _ -> chrome.keepVisible() }
-            .show()
+        }) { chrome.keepVisible() }
     }
 
     private fun showContents() {

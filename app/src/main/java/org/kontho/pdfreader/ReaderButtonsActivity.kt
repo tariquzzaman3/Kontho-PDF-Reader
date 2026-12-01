@@ -69,8 +69,8 @@ class ReaderButtonsActivity : ComponentActivity() {
             Ui.text(
                 this,
                 t(
-                    "These buttons show at the bottom of every reader (PDF, EPUB and comics) in this order. Turn off the ones you do not use, and move the rest up or down. A button only appears in readers where it works. You can also long-press any reader button to edit them there.",
-                    "এই বোতামগুলো প্রতিটি রিডারের (PDF, EPUB ও কমিক) নিচে এই ক্রমে দেখাবে। যেগুলো দরকার নেই বন্ধ করুন, বাকিগুলো উপরে-নিচে সরান। যে রিডারে যেটা কাজ করে, সেখানেই শুধু দেখাবে। রিডারের যেকোনো বোতামে লং-প্রেস করেও এগুলো বদলাতে পারেন।"
+                    "Place each button on the Left, Bottom or Right side of every reader (PDF, EPUB and comics), or turn it off. Use ▲ ▼ to change the order inside a side. Back, the title and the ⋮ menu always stay where they are. A button only appears in readers where it works. You can also long-press any reader button to edit them there.",
+                    "প্রতিটি রিডারে (PDF, EPUB ও কমিক) প্রতিটি বোতাম বাঁ, নিচে বা ডানে রাখুন, অথবা বন্ধ করুন। একই পাশে ক্রম বদলাতে ▲ ▼ চাপুন। পেছনে, নাম ও ⋮ মেনু সবসময় নিজের জায়গায় থাকে। যে রিডারে যেটা কাজ করে, সেখানেই শুধু দেখাবে। রিডারের যেকোনো বোতামে লং-প্রেস করেও এগুলো বদলাতে পারেন।"
                 ),
                 13.5f, palette.textMuted
             ),

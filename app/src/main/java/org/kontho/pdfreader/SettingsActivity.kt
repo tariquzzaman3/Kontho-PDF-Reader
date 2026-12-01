@@ -33,11 +33,17 @@ class SettingsActivity : ComponentActivity() {
 
     private val chooseBooks = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            } catch (_: Exception) { }
-            prefs.edit().putString("book_folder_uri", uri.toString()).apply()
-            Toast.makeText(this, label("Books folder saved", "বইয়ের ফোল্ডার সংরক্ষিত"), Toast.LENGTH_LONG).show()
+            BookFolders.add(this, uri)
+            Toast.makeText(this, label("Folder added", "ফোল্ডার যোগ হয়েছে"), Toast.LENGTH_LONG).show()
+            render()
+            showFoldersDialog()
+        }
+    }
+
+    private val chooseDownloads = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            BookFolders.setDownloadFolder(this, uri)
+            Toast.makeText(this, label("Download folder saved. Books saved there also show in your library.", "ডাউনলোড ফোল্ডার সংরক্ষিত। সেখানে সংরক্ষিত বই লাইব্রেরিতেও দেখাবে।"), Toast.LENGTH_LONG).show()
             render()
         }
     }
@@ -55,16 +61,8 @@ class SettingsActivity : ComponentActivity() {
 
     private val chooseSetupBooks = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            try {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            } catch (_: Exception) { }
-            prefs.edit()
-                .putString("book_folder_uri", uri.toString())
-                .putBoolean("setup_done", true)
-                .apply()
+            BookFolders.add(this, uri)
+            prefs.edit().putBoolean("setup_done", true).apply()
             finish()
         } else {
             renderSetupStep()
@@ -317,7 +315,7 @@ class SettingsActivity : ComponentActivity() {
                 ))
             }
             else -> {
-                val selectedFolder = prefs.getString("book_folder_uri", null)
+                val selectedFolder = BookFolders.signature(this).ifBlank { null }
                 val folderCard = choiceCard(
                     if (selectedFolder.isNullOrBlank()) "📁" else "✓",
                     if (selectedFolder.isNullOrBlank()) label("Choose PDF folder", "PDF ফোল্ডার বাছুন") else label("Folder selected", "ফোল্ডার নির্বাচিত"),
@@ -376,6 +374,70 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /** Lists the scanned folders with a remove button each, and a button to add another. */
+    private fun showFoldersDialog() {
+        val palette = Ui.palette(this)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val folders = BookFolders.all(this)
+        if (folders.isEmpty()) {
+            box.addView(Ui.text(this, label("No folders yet.", "এখনো কোনো ফোল্ডার নেই।"), 14f, palette.textMuted))
+        }
+        lateinit var shown: android.app.Dialog
+        for (folder in folders) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(6), dp(6), dp(6))
+                background = Ui.shape(palette.surfaceAlt, dp(14).toFloat())
+            }
+            row.addView(
+                Ui.text(this, BookFolders.displayName(this, folder), 14.5f, palette.text, bold = true).apply { maxLines = 2 },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            row.addView(Ui.text(this, label("Remove", "সরান"), 13.5f, palette.accent, bold = true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    BookFolders.remove(this@SettingsActivity, folder)
+                    shown.dismiss()
+                    render()
+                    showFoldersDialog()
+                }
+            })
+            box.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+        shown = KDialog(this)
+            .setTitle(label("Book folders", "বইয়ের ফোল্ডার"))
+            .setMessage(label(
+                "Kontho looks for PDF, EPUB, CBZ and CBR files in all of these folders. Removing a folder only stops Kontho scanning it; no file is deleted.",
+                "কণ্ঠ এই সব ফোল্ডারে PDF, EPUB, CBZ ও CBR খোঁজে। ফোল্ডার সরালে শুধু স্ক্যান বন্ধ হয়; কোনো ফাইল মোছা হয় না।"
+            ))
+            .setView(box)
+            .setPositiveButton(label("Add folder", "ফোল্ডার যোগ করুন")) { _, _ -> chooseBooks.launch(null) }
+            .setNegativeButton(label("Close", "বন্ধ"), null)
+            .show()
+    }
+
+    private fun showDownloadFolderDialog() {
+        val has = BookFolders.downloadFolder(this) != null
+        val dialog = KDialog(this)
+            .setTitle(label("Download folder", "ডাউনলোড ফোল্ডার"))
+            .setMessage(label(
+                "Choose where Download saves books. Newer Android does not let apps pick the Downloads folder itself, so pick or create any other folder. Books saved there also appear in your library. Without a choice, books go to Downloads and Kontho still finds them.",
+                "ডাউনলোড বোতাম বই কোথায় রাখবে তা বাছুন। নতুন অ্যান্ড্রয়েডে অ্যাপ Downloads ফোল্ডার নিজে বাছতে পারে না, তাই অন্য যেকোনো ফোল্ডার বাছুন বা বানান। সেখানে রাখা বই লাইব্রেরিতেও দেখাবে। কিছু না বাছলে বই Downloads-এ যায় এবং কণ্ঠ সেগুলো খুঁজে পায়।"
+            ))
+            .setPositiveButton(label("Choose folder", "ফোল্ডার বাছুন")) { _, _ -> chooseDownloads.launch(null) }
+        if (has) dialog.setNeutralButton(label("Use Downloads", "Downloads ব্যবহার করুন")) { _, _ ->
+            BookFolders.setDownloadFolder(this, null)
+            render()
+        }
+        dialog.setNegativeButton(label("Close", "বন্ধ"), null).show()
+    }
 
     private fun label(en: String, bn: String): String = if (prefs.getString("app_language", "en") == "bn") bn else en
 
@@ -624,10 +686,19 @@ class SettingsActivity : ComponentActivity() {
         }
 
         addSection(label("STORAGE", "স্টোরেজ"))
-        val booksFolder = prefs.getString("book_folder_uri", null)
-        addRow(label("Books folder", "বইয়ের ফোল্ডার"), if (booksFolder == null) label("Not selected", "নির্বাচন করা হয়নি") else label("Selected · pull down on the library to refresh", "নির্বাচিত · হালনাগাদ করতে লাইব্রেরিতে নিচে টানুন")) {
-            chooseBooks.launch(null)
-        }
+        val folders = BookFolders.all(this)
+        addRow(
+            label("Book folders", "বইয়ের ফোল্ডার"),
+            if (folders.isEmpty()) label("None selected · tap to add folders", "কিছু নেই · ফোল্ডার যোগ করতে ট্যাপ করুন")
+            else label("${folders.size} folder(s) · add or remove · pull down on the library to refresh",
+                "${folders.size}টি ফোল্ডার · যোগ বা বাদ দিন · হালনাগাদ করতে লাইব্রেরিতে নিচে টানুন")
+        ) { showFoldersDialog() }
+        val download = BookFolders.downloadFolder(this)
+        addRow(
+            label("Download folder", "ডাউনলোড ফোল্ডার"),
+            if (download == null) label("Downloads (default) · tap to choose another folder", "Downloads (ডিফল্ট) · অন্য ফোল্ডার বাছতে ট্যাপ করুন")
+            else BookFolders.displayName(this, download) + label(" · tap to change or reset", " · বদলাতে বা ডিফল্টে ফিরতে ট্যাপ করুন")
+        ) { showDownloadFolderDialog() }
 
         addSection(label("UPDATES & ABOUT", "আপডেট ও পরিচিতি"))
         addRow(label("About Kontho", "কণ্ঠ পরিচিতি"), label("Version, license and credits, privacy policy", "সংস্করণ, লাইসেন্স ও কৃতজ্ঞতা, গোপনীয়তা নীতি")) {
