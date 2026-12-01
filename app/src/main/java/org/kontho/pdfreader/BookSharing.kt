@@ -37,6 +37,7 @@ object BookSharing {
     /** Copies the book into the phone's Downloads folder (Android 10 and newer). */
     fun download(activity: Activity, uri: Uri, name: String) {
         val bn = Ui.isBangla(activity)
+        BookFolders.downloadFolder(activity)?.let { saveToFolder(activity, it, uri, name); return }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             toast(activity, if (bn) "এই ফোনে ডাউনলোড ফোল্ডারে সংরক্ষণ সমর্থিত নয়; শেয়ার ব্যবহার করুন।" else "Saving to Downloads needs Android 10 or newer on this phone; use Share instead.")
             return
@@ -73,6 +74,46 @@ object BookSharing {
                 }
             }
         }, "kontho-download").apply { isDaemon = true }.start()
+    }
+
+    /** Copies the book into the folder the person chose for downloads (works on every Android version). */
+    private fun saveToFolder(activity: Activity, folder: Uri, source: Uri, name: String) {
+        val bn = Ui.isBangla(activity)
+        toast(activity, if (bn) "সংরক্ষণ হচ্ছে…" else "Saving…")
+        Thread({
+            var created: androidx.documentfile.provider.DocumentFile? = null
+            try {
+                val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(activity, folder)
+                if (tree == null || !tree.canWrite()) throw IOException(if (bn) "ডাউনলোড ফোল্ডারে লেখার অনুমতি নেই। সেটিংসে আবার বেছে নিন।" else "No permission to write to the download folder. Choose it again in Settings.")
+                val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "book" }
+                val base = safe.substringBeforeLast('.', safe)
+                val ext = safe.substringAfterLast('.', "")
+                var finalName = safe
+                var n = 1
+                while (tree.findFile(finalName) != null) {
+                    finalName = base + " (" + n++ + ")" + if (ext.isEmpty()) "" else ".$ext"
+                }
+                // Create with a generic type so the provider keeps the extension we give it.
+                created = tree.createFile("application/octet-stream", finalName)
+                    ?: throw IOException("Could not create the file.")
+                activity.contentResolver.openInputStream(source).use { input ->
+                    if (input == null) throw IOException("Could not read the book.")
+                    activity.contentResolver.openOutputStream(created!!.uri, "w").use { output ->
+                        if (output == null) throw IOException("Could not write the file.")
+                        input.copyTo(output)
+                    }
+                }
+                val where = BookFolders.displayName(activity, folder)
+                activity.runOnUiThread {
+                    toast(activity, if (bn) "$where ফোল্ডারে সংরক্ষিত হয়েছে।" else "Saved to $where.")
+                }
+            } catch (error: Exception) {
+                try { created?.delete() } catch (_: Exception) {}
+                activity.runOnUiThread {
+                    toast(activity, (if (bn) "সংরক্ষণ করা যায়নি: " else "Could not save: ") + (error.localizedMessage ?: ""))
+                }
+            }
+        }, "kontho-download-folder").apply { isDaemon = true }.start()
     }
 
     private fun toast(activity: Activity, text: String) {

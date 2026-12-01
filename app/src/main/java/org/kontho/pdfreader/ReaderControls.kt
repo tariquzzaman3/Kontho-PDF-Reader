@@ -225,12 +225,11 @@ object ReaderControls {
     fun showButtonEditorDialog(activity: Activity, onClosed: () -> Unit) {
         val palette = Ui.palette(activity)
         val bn = Ui.isBangla(activity)
-        val scroll = android.widget.ScrollView(activity).apply { addView(buttonEditor(activity, palette) {}) }
         KDialog(activity)
             .setTitle(if (bn) "বোতাম সাজান" else "Arrange buttons")
             .setMessage(if (bn) "প্রতিটি বোতাম বাঁ, নিচে বা ডানে রাখুন, অথবা বন্ধ করুন। ক্রম বদলাতে ▲ ▼ চাপুন। পেছনে, নাম ও ⋮ বদলানো যায় না।"
                 else "Put each button on the Left, Bottom or Right, or turn it off. Use ▲ ▼ to reorder. Back, the title and ⋮ stay fixed.")
-            .setView(scroll)
+            .setView(buttonEditor(activity, palette) {})
             .setPositiveButton(if (bn) "শেষ" else "Done") { _, _ -> onClosed() }
             .setOnCancelListener { onClosed() }
             .show()

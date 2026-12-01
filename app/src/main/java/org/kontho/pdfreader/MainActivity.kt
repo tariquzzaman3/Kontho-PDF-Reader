@@ -213,16 +213,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val chooseBookFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            try {
-                contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            } catch (_: SecurityException) {
-                // Some document providers do not support persistable permissions.
-            } catch (_: IllegalArgumentException) {
-                // Keep the current-session URI if the provider rejects persistence.
-            }
-            preferences.edit().putString(KEY_BOOK_FOLDER, uri.toString()).apply()
+            BookFolders.add(this, uri)
             refreshLibrary()
         }
     }
@@ -239,7 +230,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Ui.applySystemBars(window, Ui.palette(this))
         PDFBoxResourceLoader.init(applicationContext)
         tts = TextToSpeech(this, this)
-        lastBookFolderUri = preferences.getString(KEY_BOOK_FOLDER, null)
+        lastBookFolderUri = BookFolders.signature(this)
         showLibrary()
         // Scan the folder automatically only the very first time; later, pull down to refresh.
         refreshLibrary(fullScan = !preferences.getBoolean(KEY_LIBRARY_SCANNED, false))
@@ -267,7 +258,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun savedFolderUri(): Uri? =
-        preferences.getString(KEY_BOOK_FOLDER, null)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        BookFolders.all(this).firstOrNull()
 
     /**
      * Opens a PDF that another app, the browser or the picker handed over. If the library folder
@@ -365,7 +356,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun currentSettingsSnapshot(): String {
         val p = getSharedPreferences("kontho_library", MODE_PRIVATE)
-        return listOf("app_theme", "app_accent", "app_language", "library_view", "grid_columns", "sort_field", "sort_descending", "book_folder_uri")
+        return listOf("app_theme", "app_accent", "app_language", "library_view", "grid_columns", "sort_field", "sort_descending", "book_folders", "book_folder_uri")
             .joinToString("|") { key -> p.all[key]?.toString() ?: "" }
     }
 
@@ -385,7 +376,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         maybeCheckForUpdatesAutomatically()
         applyKeepScreenAwakeFlag()
         val snapshot = currentSettingsSnapshot()
-        val folderUri = preferences.getString(KEY_BOOK_FOLDER, null)
+        val folderUri = BookFolders.signature(this)
         val folderChanged = folderUri != lastBookFolderUri
         if (settingsSnapshot.isNotEmpty() && snapshot != settingsSnapshot) {
             settingsSnapshot = snapshot
@@ -430,7 +421,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             buildContinuousPages(generation, selectedPage)
         }
         settingsSnapshot = currentSettingsSnapshot()
-        lastBookFolderUri = preferences.getString(KEY_BOOK_FOLDER, null)
+        lastBookFolderUri = BookFolders.signature(this)
     }
 
     private fun showLibrary() {
@@ -628,7 +619,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (!::libraryGrid.isInitialized || !showingLibrary) return
         val generation = ++libraryScanGeneration
         libraryScanRunning = true
-        setBusy(if (preferences.getString(KEY_BOOK_FOLDER, null).isNullOrBlank()) "Finding recent books…" else "Scanning PDF folder…")
+        setBusy(if (BookFolders.all(this).isEmpty()) "Finding recent books…" else "Scanning folders…")
         worker.execute {
             val found = LinkedHashMap<String, Book>()
             val folderTree = savedFolderUri()
@@ -679,16 +670,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
 
-            val folderValue = preferences.getString(KEY_BOOK_FOLDER, null)
-            if (fullScan && !folderValue.isNullOrBlank() && generation == libraryScanGeneration) {
-                try {
-                    val folder = DocumentFile.fromTreeUri(this, Uri.parse(folderValue))
-                    if (folder != null && folder.canRead()) collectPdfBooks(folder, found, 0, generation)
-                } catch (_: SecurityException) {
-                    // The saved folder permission may need to be granted again.
-                } catch (_: Exception) {
-                    // Keep the recent books visible if this document provider fails.
+            if (fullScan && generation == libraryScanGeneration) {
+                for (treeUri in BookFolders.all(this)) {
+                    if (generation != libraryScanGeneration) break
+                    try {
+                        val folder = DocumentFile.fromTreeUri(this, treeUri)
+                        if (folder != null && folder.canRead()) collectPdfBooks(folder, found, 0, generation)
+                    } catch (_: SecurityException) {
+                        // This folder's permission may need to be granted again.
+                    } catch (_: Exception) {
+                        // Keep the other folders and the recent books visible if one provider fails.
+                    }
                 }
+                // Books Kontho saved into the Downloads folder itself.
+                for ((uri, name) in BookFolders.savedDownloads(this)) found.getOrPut(uri.toString()) { Book(uri, name) }
             }
 
             if (generation != libraryScanGeneration) return@execute
@@ -2000,64 +1995,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         var name = book.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "book" }
         if (!name.endsWith(".pdf", ignoreCase = true)) name += ".pdf"
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && BookFolders.downloadFolder(this) == null) {
             createPdfCopy.launch(name)
             return
         }
-        val source = book.uri
-        setBusy(tr("Saving to Downloads…", "ডাউনলোডে সংরক্ষণ হচ্ছে…"))
-        worker.execute {
-            var target: Uri? = null
-            try {
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/pdf")
-                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
-                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-                }
-                val created = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IOException("Could not create a file in Downloads.")
-                target = created
-                val total = try { DocumentFile.fromSingleUri(this, source)?.length() ?: -1L } catch (_: Exception) { -1L }
-                contentResolver.openInputStream(source).use { input ->
-                    if (input == null) throw IOException("Could not read the open PDF.")
-                    contentResolver.openOutputStream(created, "w").use { output ->
-                        if (output == null) throw IOException("Could not write to Downloads.")
-                        val buffer = ByteArray(64 * 1024)
-                        var copied = 0L
-                        var lastUpdate = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            copied += count
-                            if (total > 0 && copied - lastUpdate >= 512 * 1024) {
-                                lastUpdate = copied
-                                setBusy(tr("Saving to Downloads…", "ডাউনলোডে সংরক্ষণ হচ্ছে…"), (copied * 100L / total).toInt())
-                            }
-                        }
-                        output.flush()
-                    }
-                }
-                contentResolver.update(created, android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-                }, null, null)
-                mainHandler.post {
-                    clearBusy()
-                    Toast.makeText(
-                        this,
-                        tr("Saved to your Downloads folder.", "আপনার Downloads ফোল্ডারে সংরক্ষিত হয়েছে।"),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            } catch (error: Exception) {
-                target?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
-                mainHandler.post {
-                    clearBusy()
-                    toast(tr("Could not save the PDF: ", "PDF সংরক্ষণ করা যায়নি: ") + (error.localizedMessage ?: "unknown error"))
-                }
-            }
-        }
+        BookSharing.download(this, book.uri, name)
     }
 
     private fun showReaderMenu(anchor: View) {
