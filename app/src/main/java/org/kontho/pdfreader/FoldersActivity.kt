@@ -30,6 +30,19 @@ class FoldersActivity : PageActivity() {
         }
     }
 
+    private val excludeFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val id = try { android.provider.DocumentsContract.getTreeDocumentId(uri) } catch (_: Exception) { null }
+            if (id == null) {
+                Toast.makeText(this, t("This folder cannot be excluded.", "এই ফোল্ডার বাদ দেওয়া যাবে না।"), Toast.LENGTH_LONG).show()
+            } else {
+                BookFolders.exclude(this, id)
+                Toast.makeText(this, t("Folder excluded. Pull down on the library to refresh.", "ফোল্ডার বাদ দেওয়া হয়েছে। হালনাগাদ করতে লাইব্রেরিতে নিচে টানুন।"), Toast.LENGTH_LONG).show()
+                reload()
+            }
+        }
+    }
+
     override fun pageTitle() = t("Book folders", "বইয়ের ফোল্ডার")
 
     override fun onResume() {
@@ -80,6 +93,21 @@ class FoldersActivity : PageActivity() {
             muted = true
         )
 
+        section(t("FOLDERS TO IGNORE", "যে ফোল্ডার বাদ থাকবে"))
+        val excluded = BookFolders.excluded(this)
+        if (excluded.isEmpty()) {
+            paragraph(t("No folders are ignored.", "কোনো ফোল্ডার বাদ দেওয়া নেই।"), muted = true)
+        }
+        for (id in excluded) addExcludedRow(id)
+        button(t("Ignore a folder", "একটি ফোল্ডার বাদ দিন")) { excludeFolder.launch(null) }
+        paragraph(
+            t(
+                "Kontho will not look for books inside an ignored folder or the folders under it, whichever way the books are found. Books you open yourself still appear in Recent.",
+                "বাদ দেওয়া ফোল্ডার ও তার ভেতরের ফোল্ডারে কণ্ঠ বই খুঁজবে না, বই যেভাবেই খোঁজা হোক। আপনি নিজে খোলা বই সাম্প্রতিকে দেখাবে।"
+            ),
+            muted = true
+        )
+
         section(t("DOWNLOAD FOLDER", "ডাউনলোড ফোল্ডার"))
         paragraph(
             if (download == null) t("Downloads (default)", "Downloads (ডিফল্ট)") else BookFolders.displayName(this, download),
@@ -99,6 +127,33 @@ class FoldersActivity : PageActivity() {
             ),
             muted = true
         )
+    }
+
+    private fun addExcludedRow(id: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(6), dp(6), dp(6))
+            background = Ui.shape(palette.surfaceAlt, dp(14).toFloat())
+        }
+        val name = LibraryFolders.segmentsFromDocId(id, isFile = false)?.joinToString(" / ") ?: id
+        row.addView(
+            Ui.text(this, name, 14.5f, palette.text, bold = true).apply { maxLines = 2 },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(Ui.text(this, t("Restore", "ফিরিয়ে আনুন"), 13.5f, palette.accent, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                BookFolders.include(this@FoldersActivity, id)
+                reload()
+            }
+        })
+        body.addView(row, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
     }
 
     private fun addFolderRow(folder: Uri, isDownload: Boolean) {

@@ -92,7 +92,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-private data class Book(val uri: Uri, val name: String)
+/** [path] is the file path when it is known, used only to tell which folder the book is in. */
+private data class Book(val uri: Uri, val name: String, val path: String? = null)
 
 /** The file could not be opened because Android has not given Kontho access to it (not a password problem). */
 private class BookPermissionException(cause: Throwable) : IOException(cause.message, cause)
@@ -487,6 +488,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         libraryCount = Ui.text(this, "", 13f, palette.textMuted)
         sortRow.addView(libraryCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        viewButton = Ui.text(this, "", 13f, palette.accent, bold = true).apply {
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = Ui.rippleShape(palette.accentSoft, dp(16).toFloat(), palette.ripple)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { toggleFolderMode() }
+        }
+        updateViewButton()
+        sortRow.addView(viewButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = dp(8) })
         val sortButton = Ui.text(this, label("Sort ▾", "সাজান ▾"), 13f, palette.accent, bold = true).apply {
             setPadding(dp(14), dp(7), dp(14), dp(7))
             background = Ui.rippleShape(palette.accentSoft, dp(16).toFloat(), palette.ripple)
@@ -622,6 +634,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         setBusy(if (BookFolders.all(this).isEmpty()) "Finding recent books…" else "Scanning folders…")
         worker.execute {
             val found = LinkedHashMap<String, Book>()
+            scanExcluded = BookFolders.excluded(this)
             val folderTree = savedFolderUri()
             // Recent entry address (as shown in the library) -> the address that was saved.
             val recentOriginals = HashMap<String, Uri>()
@@ -686,8 +699,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 for ((uri, name) in BookFolders.savedDownloads(this)) found.getOrPut(uri.toString()) { Book(uri, name) }
                 // Optional: the whole phone, when the person turned on "All files access".
                 if (AllFilesAccess.enabled(this)) {
-                    for ((uri, name) in AllFilesAccess.scan(this) { generation != libraryScanGeneration }) {
-                        found.getOrPut(uri.toString()) { Book(uri, name) }
+                    for ((uri, name, path) in AllFilesAccess.scan(this) { generation != libraryScanGeneration }) {
+                        found.getOrPut(uri.toString()) { Book(uri, name, path) }
                     }
                 }
             }
@@ -724,12 +737,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return@post
                 }
                 books = sorted
-                if (sorted.isEmpty() || removedDuplicates) renderBookGrid() else reorderBookCards(sorted)
+                if (sorted.isEmpty() || removedDuplicates || folderMode() != "all") renderBookGrid() else reorderBookCards(sorted)
                 if (::librarySwipe.isInitialized) librarySwipe.isRefreshing = false
                 clearBusy()
             }
         }
     }
+
+    @Volatile private var scanExcluded: List<String> = emptyList()
 
     private fun collectPdfBooks(
         folder: DocumentFile,
@@ -742,6 +757,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (generation != libraryScanGeneration) return
             try {
                 if (file.isDirectory) {
+                    val id = try { android.provider.DocumentsContract.getDocumentId(file.uri) } catch (_: Exception) { null }
+                    if (id != null && LibraryFolders.isExcluded(scanExcluded, id)) continue
                     collectPdfBooks(file, found, depth + 1, generation)
                 } else if (file.isFile && isPdf(file)) {
                     val uri = file.uri
@@ -811,11 +828,153 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             })
             return
         }
-        books.forEach { addBookCard(it) }
+        renderByMode()
+    }
+
+    // ------------------------------------------------------------------ folder views
+
+    private lateinit var viewButton: TextView
+    private var folderPath: List<String> = emptyList()
+    private val redrawFolders = Runnable { if (showingLibrary) renderBookGrid() }
+
+    /** "all" (every file), "folders" (folders that hold books) or "tree" (folders inside folders). */
+    private fun folderMode(): String = preferences.getString("library_folders", "all") ?: "all"
+
+    private fun updateViewButton() {
+        if (!::viewButton.isInitialized) return
+        viewButton.text = when (folderMode()) {
+            "folders" -> label("📁 Folders", "📁 ফোল্ডার")
+            "tree" -> label("🗂 Tree", "🗂 স্তর")
+            else -> label("▦ All files", "▦ সব ফাইল")
+        }
+        viewButton.contentDescription = label("Change how the library is shown", "লাইব্রেরি দেখানোর ধরন বদলান")
+    }
+
+    private fun toggleFolderMode() {
+        val next = when (folderMode()) { "all" -> "folders"; "folders" -> "tree"; else -> "all" }
+        preferences.edit().putString("library_folders", next).apply()
+        folderPath = emptyList()
+        updateViewButton()
+        renderBookGrid()
+        libraryGrid.parent?.let { (it as? ScrollView)?.scrollTo(0, 0) }
+    }
+
+    /** The folder a book is in, as path segments (empty when it is not known). */
+    private fun bookSegments(book: Book): List<String> {
+        book.path?.let { LibraryFolders.segmentsFromFilePath(it) }?.let { return it }
+        return try {
+            when {
+                book.uri.scheme == "file" -> book.uri.path?.let { LibraryFolders.segmentsFromFilePath(it) }
+                book.uri.authority == "com.android.externalstorage.documents" ->
+                    LibraryFolders.segmentsFromDocId(DocumentsContract.getDocumentId(book.uri))
+                else -> null
+            } ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private val unknownFolder = listOf("\u0000other")
+
+    private fun renderByMode() {
+        val mode = folderMode()
+        if (mode == "all") {
+            books.forEach { addBookCard(it) }
+            return
+        }
+        fun segs(book: Book) = bookSegments(book)
+        if (mode == "folders") {
+            if (folderPath.isEmpty()) {
+                val groups = LibraryFolders.flat(books, ::segs)
+                libraryCount.text = label("${groups.size} folders", "${groups.size}টি ফোল্ডার")
+                for (group in groups) addFolderRow(group.name, group.path, group.items.size) {
+                    folderPath = group.segments
+                    renderBookGrid()
+                }
+                val unknown = books.count { segs(it).isEmpty() }
+                if (unknown > 0) addFolderRow(label("Other places", "অন্যান্য স্থান"), "", unknown) {
+                    folderPath = unknownFolder
+                    renderBookGrid()
+                }
+            } else {
+                val inside = if (folderPath == unknownFolder) books.filter { segs(it).isEmpty() } else books.filter { segs(it) == folderPath }
+                libraryCount.text = if (folderPath == unknownFolder) label("Other places", "অন্যান্য স্থান") else folderPath.joinToString(" / ")
+                addUpRow(label("All folders", "সব ফোল্ডার")) { folderPath = emptyList(); renderBookGrid() }
+                inside.forEach { addBookCard(it) }
+            }
+        } else {
+            val level = LibraryFolders.level(books, ::segs, folderPath)
+            libraryCount.text = if (folderPath.isEmpty()) label("${level.folders.size} folders · ${level.files.size} files", "${level.folders.size}টি ফোল্ডার · ${level.files.size}টি ফাইল")
+                else folderPath.joinToString(" / ")
+            if (folderPath.isNotEmpty()) {
+                val parent = folderPath.dropLast(1)
+                addUpRow(if (parent.isEmpty()) label("All folders", "সব ফোল্ডার") else parent.last()) {
+                    folderPath = parent
+                    renderBookGrid()
+                }
+            }
+            for (sub in level.folders) addFolderRow(sub.name, "", sub.count) {
+                folderPath = sub.path
+                renderBookGrid()
+            }
+            level.files.forEach { addBookCard(it) }
+        }
+    }
+
+    private fun fullWidthCell() = GridLayout.LayoutParams().apply {
+        width = ViewGroup.LayoutParams.MATCH_PARENT
+        height = ViewGroup.LayoutParams.WRAP_CONTENT
+        columnSpec = GridLayout.spec(0, libraryGrid.columnCount)
+        setMargins(dp(2), dp(3), dp(2), dp(3))
+    }
+
+    private fun addFolderRow(title: String, subtitle: String, count: Int, onClick: () -> Unit) {
+        val pal = Ui.palette(this)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = Ui.rippleShape(pal.surface, dp(14).toFloat(), pal.ripple, pal.outline, dp(1))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            contentDescription = "$title, $count"
+        }
+        row.addView(Ui.icon(this, R.drawable.ic_folder, pal.accent, 28), LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(14) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(Ui.text(this, title, 15f, pal.text, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        if (subtitle.isNotEmpty() && subtitle != title) {
+            texts.addView(Ui.text(this, subtitle, 12f, pal.textMuted).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE })
+        }
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(Ui.text(this, count.toString(), 13f, pal.accent, bold = true).apply {
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = Ui.shape(pal.accentSoft, dp(12).toFloat())
+        })
+        libraryGrid.addView(row, fullWidthCell())
+    }
+
+    private fun addUpRow(parentName: String, onClick: () -> Unit) {
+        val pal = Ui.palette(this)
+        val row = Ui.text(this, "◂  " + parentName, 14f, pal.accent, bold = true).apply {
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = Ui.rippleShape(pal.accentSoft, dp(14).toFloat(), pal.ripple)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            contentDescription = label("Back to ", "ফিরে যান: ") + parentName
+        }
+        libraryGrid.addView(row, fullWidthCell())
     }
 
     private fun appendBookCard(book: Book) {
         if (!::libraryGrid.isInitialized || !showingLibrary) return
+        if (folderMode() != "all") {
+            // Folder views are rebuilt (not appended to); wait a moment so a burst of finds draws once.
+            mainHandler.removeCallbacks(redrawFolders)
+            mainHandler.postDelayed(redrawFolders, 400)
+            return
+        }
         if (books.size == 1) libraryGrid.removeAllViews()
         addBookCard(book)
         updateLibraryCount()
@@ -3530,7 +3689,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun saveLibraryCache(list: List<Book>) {
         try {
             val array = org.json.JSONArray()
-            list.forEach { array.put(org.json.JSONObject().put("u", it.uri.toString()).put("n", it.name)) }
+            list.forEach { array.put(org.json.JSONObject().put("u", it.uri.toString()).put("n", it.name).put("p", it.path ?: "")) }
             libraryCacheFile().writeText(array.toString())
         } catch (_: Exception) {
         }
@@ -3544,7 +3703,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                 val uri = item.optString("u")
                 val name = item.optString("n")
-                if (uri.isBlank() || name.isBlank()) null else Book(Uri.parse(uri), name)
+                if (uri.isBlank() || name.isBlank()) null else Book(Uri.parse(uri), name, item.optString("p").ifBlank { null })
             }
         }
     } catch (_: Exception) {
@@ -3874,6 +4033,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             } else {
                 leaveCurrentPdf()
             }
+        } else if (folderMode() != "all" && folderPath.isNotEmpty()) {
+            // Inside a folder: Back goes up one level before it leaves the app.
+            folderPath = if (folderMode() == "tree") folderPath.dropLast(1) else emptyList()
+            renderBookGrid()
         } else {
             super.onBackPressed()
         }

@@ -71,8 +71,9 @@ object AllFilesAccess {
     }
 
     /** Every book file on the internal storage and SD card (skipping Android/ and hidden folders). Call off the main thread. */
-    fun scan(context: Context, shouldStop: () -> Boolean): List<Pair<Uri, String>> {
-        val out = ArrayList<Pair<Uri, String>>()
+    fun scan(context: Context, shouldStop: () -> Boolean): List<Triple<Uri, String, String?>> {
+        val out = ArrayList<Triple<Uri, String, String?>>()
+        val excluded = BookFolders.excluded(context)
         fun walk(dir: File, depth: Int) {
             if (shouldStop() || out.size >= MAX_FILES || depth > MAX_DEPTH) return
             val children = try { dir.listFiles() } catch (_: SecurityException) { null } ?: return
@@ -82,13 +83,49 @@ object AllFilesAccess {
                 if (name.startsWith(".")) continue
                 if (child.isDirectory) {
                     if (depth == 0 && name == "Android") continue
+                    val id = LibraryFolders.docIdFromPath(child.absolutePath)
+                    if (id != null && LibraryFolders.isExcluded(excluded, id)) continue
                     walk(child, depth + 1)
                 } else if (BookFormats.kindOf(name) != null) {
-                    out += Uri.fromFile(child) to name
+                    out += Triple(Uri.fromFile(child), name, child.absolutePath)
                 }
             }
         }
         for (root in storageRoots(context)) walk(root, 0)
+        // Android 10 may hide other apps' files from direct paths; the media database still lists them.
+        if (out.isEmpty() && Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && !shouldStop()) {
+            out += mediaStoreBooks(context, excluded)
+        }
+        return out
+    }
+
+    @Suppress("DEPRECATION")
+    private fun mediaStoreBooks(context: Context, excluded: List<String>): List<Triple<Uri, String, String?>> {
+        val out = ArrayList<Triple<Uri, String, String?>>()
+        val extensions = listOf("pdf", "epub", "cbz", "cbr", "txt", "docx")
+        val selection = extensions.joinToString(" OR ") { "${android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?" }
+        try {
+            val collection = android.provider.MediaStore.Files.getContentUri("external")
+            context.contentResolver.query(
+                collection,
+                arrayOf(
+                    android.provider.MediaStore.Files.FileColumns._ID,
+                    android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME,
+                    android.provider.MediaStore.Files.FileColumns.DATA
+                ),
+                selection, extensions.map { "%.$it" }.toTypedArray(), null
+            )?.use { cursor ->
+                while (cursor.moveToNext() && out.size < MAX_FILES) {
+                    val name = cursor.getString(1) ?: continue
+                    if (BookFormats.kindOf(name) == null) continue
+                    val data = cursor.getString(2)
+                    val folderId = data?.substringBeforeLast('/', "")?.let { LibraryFolders.docIdFromPath(it) }
+                    if (folderId != null && LibraryFolders.isExcluded(excluded, folderId)) continue
+                    out += Triple(android.content.ContentUris.withAppendedId(collection, cursor.getLong(0)), name, data)
+                }
+            }
+        } catch (_: Exception) {
+        }
         return out
     }
 
