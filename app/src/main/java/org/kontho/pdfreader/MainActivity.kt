@@ -740,8 +740,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
                 // Books Kontho saved into the Downloads folder itself.
-                for ((uri, name) in BookFolders.savedDownloads(this)) {
-                    if (BookAccess.probe(this, uri) == BookAccess.Access.OK) found.getOrPut(uri.toString()) { Book(uri, name) }
+                for ((uri, name, path) in BookFolders.savedDownloads(this)) {
+                    if (BookAccess.probe(this, uri) == BookAccess.Access.OK) found.getOrPut(uri.toString()) { Book(uri, name, path) }
                 }
             }
 
@@ -749,7 +749,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             // The same file can arrive twice (a recent copy plus the folder scan). Keep one.
             val unique = BookAccess.dedupe(
                 found.values.toList(), { it.uri }, { it.name },
-                { uri -> fileSize(uri) }
+                { uri -> fileSize(uri) },
+                { it.path != null }
             )
             val removedDuplicates = unique.size != found.size
             if (removedDuplicates) {

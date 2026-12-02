@@ -105,19 +105,21 @@ object BookFolders {
     }
 
     /** Books Kontho saved into the Downloads folder (Android 10+; other apps' files are not visible to it). */
-    fun savedDownloads(context: Context): List<Pair<Uri, String>> {
+    fun savedDownloads(context: Context): List<Triple<Uri, String, String?>> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
-        val out = ArrayList<Pair<Uri, String>>()
+        val out = ArrayList<Triple<Uri, String, String?>>()
         try {
             context.contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.RELATIVE_PATH),
                 null, null, null
             )?.use { cursor ->
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(1) ?: continue
                     if (BookFormats.kindOf(name) == null) continue
-                    out += ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(0)) to name
+                    val relative = cursor.getString(2)?.trim('/')?.takeIf { it.isNotEmpty() } ?: "Download"
+                    val path = "/storage/emulated/0/$relative/$name"
+                    out += Triple(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(0)), name, path)
                 }
             }
         } catch (_: Exception) {
