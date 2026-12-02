@@ -228,7 +228,7 @@ object DocConverter {
 
             // style id -> style name (for headings with custom ids)
             val styleNames = HashMap<String, String>()
-            bytes("word/styles.xml")?.let { sb ->
+            try { bytes("word/styles.xml")?.let { sb ->
                 val p = xmlParser(sb)
                 var id: String? = null
                 var ev = p.eventType
@@ -239,10 +239,10 @@ object DocConverter {
                     }
                     ev = p.next()
                 }
-            }
+            } } catch (_: Exception) { }
             // relationship id -> media file
             val rels = HashMap<String, String>()
-            bytes("word/_rels/document.xml.rels")?.let { rb ->
+            try { bytes("word/_rels/document.xml.rels")?.let { rb ->
                 val p = xmlParser(rb)
                 var ev = p.eventType
                 while (ev != XmlPullParser.END_DOCUMENT) {
@@ -255,7 +255,7 @@ object DocConverter {
                     }
                     ev = p.next()
                 }
-            }
+            } } catch (_: Exception) { }
 
             val chapters = ArrayList<Chapter>()
             val headings = ArrayList<Heading>()
@@ -308,6 +308,7 @@ object DocConverter {
             var textPlain = StringBuilder()
 
             var ev = parser.eventType
+            try {
             while (ev != XmlPullParser.END_DOCUMENT) {
                 when (ev) {
                     XmlPullParser.START_TAG -> when (parser.name) {
@@ -324,7 +325,7 @@ object DocConverter {
                         "w:u" -> if (inRunProps) underline = parser.getAttributeValue(null, "w:val") != "none"
                         "w:t" -> inText = true
                         "w:instrText" -> inField = true
-                        "w:tab" -> if (inParagraph && !inRunProps) { runs.append("&#160;&#160;&#160;&#160;"); textPlain.append("    ") }
+                        "w:tab" -> if (inParagraph && runOpen && !inRunProps) { runs.append("&#160;&#160;&#160;&#160;"); textPlain.append("    ") }
                         "w:br", "w:cr" -> if (inParagraph && parser.getAttributeValue(null, "w:type") != "page") runs.append("<br/>")
                         "a:blip" -> if (inParagraph) addImage(parser.getAttributeValue(null, "r:embed"), runs)
                         "v:imagedata" -> if (inParagraph) addImage(parser.getAttributeValue(null, "r:id"), runs)
@@ -373,6 +374,9 @@ object DocConverter {
                     }
                 }
                 ev = parser.next()
+            }
+            } catch (_: org.xmlpull.v1.XmlPullParserException) {
+                // A damaged tail: keep the text read so far.
             }
             closeChapter()
             if (chapters.isEmpty()) throw IOException("This Word file has no text to show.")

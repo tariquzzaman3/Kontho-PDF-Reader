@@ -746,6 +746,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
 
             if (generation != libraryScanGeneration) return@execute
+            // Folders the person chose to ignore, including ones that only reached the list through a
+            // recent entry, the saved list or the phone's media database.
+            if (scanExcluded.isNotEmpty()) {
+                found.values.removeAll { book ->
+                    val folder = bookFolderDocId(book)
+                    folder != null && LibraryFolders.isExcluded(scanExcluded, folder)
+                }
+            }
             // The same file can arrive twice (a recent copy plus the folder scan). Keep one.
             val unique = BookAccess.dedupe(
                 found.values.toList(), { it.uri }, { it.name },
@@ -828,6 +836,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun renderBookGrid() {
         if (!::libraryGrid.isInitialized || !showingLibrary) return
         libraryGrid.removeAllViews()
+        addColumnAnchors()
         updateLibraryCount()
         if (books.isEmpty()) {
             val palette = Ui.palette(this)
@@ -915,6 +924,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** `primary:Download/sub` for the folder that holds [book], or null when it is not known. */
+    private fun bookFolderDocId(book: Book): String? {
+        val docId = try {
+            book.path?.let { LibraryFolders.docIdFromPath(it) }
+                ?: when {
+                    book.uri.scheme == "file" -> book.uri.path?.let { LibraryFolders.docIdFromPath(it) }
+                    book.uri.authority == "com.android.externalstorage.documents" ->
+                        DocumentsContract.getDocumentId(book.uri)
+                    else -> null
+                }
+        } catch (_: Exception) { null }
+        return docId?.let { LibraryFolders.parentDocId(it) }
+    }
+
     private val unknownFolder = listOf("\u0000other")
 
     private fun renderByMode() {
@@ -960,6 +983,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             // At the top level these are books whose folder is unknown; they stay in All files.
             if (folderPath.isNotEmpty()) level.files.forEach { addBookCard(it) }
+        }
+    }
+
+    /**
+     * Invisible zero-height cells that give every column the same share of the width. Without them a
+     * last row (or a folder) with fewer books than columns would stretch its books across the screen.
+     */
+    private fun addColumnAnchors() {
+        val columns = libraryGrid.columnCount
+        if (columns <= 1) return
+        for (column in 0 until columns) {
+            libraryGrid.addView(android.widget.Space(this), GridLayout.LayoutParams().apply {
+                width = 0
+                height = 0
+                rowSpec = GridLayout.spec(0)
+                columnSpec = GridLayout.spec(column, 1f)
+            })
         }
     }
 
@@ -1017,7 +1057,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             mainHandler.postDelayed(redrawFolders, 400)
             return
         }
-        if (books.size == 1) libraryGrid.removeAllViews()
+        if (books.size == 1) { libraryGrid.removeAllViews(); addColumnAnchors() }
         addBookCard(book)
         updateLibraryCount()
     }
@@ -1140,7 +1180,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         loadCoverThumbnail(book, cover)
         // Gentle staggered entrance for the first screenful of cards.
-        val position = libraryGrid.childCount - 1
+        val position = libraryGrid.childCount - 1 - (if (libraryGrid.columnCount > 1) libraryGrid.columnCount else 0)
         if (position in 0..13) Ui.revealIn(card, position * 35L, dp(10).toFloat())
     }
 
@@ -1149,6 +1189,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             libraryGrid.getChildAt(index).takeIf { it.tag is String }?.let { it.tag as String to it }
         }.toMap()
         libraryGrid.removeAllViews()
+        addColumnAnchors()
         sortedBooks.forEach { book ->
             val card = cards[book.uri.toString()] ?: return@forEach
             libraryGrid.addView(card, card.layoutParams as GridLayout.LayoutParams)
