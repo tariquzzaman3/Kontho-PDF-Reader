@@ -140,7 +140,8 @@ internal object BookAccess {
         items: List<T>,
         uriOf: (T) -> Uri,
         nameOf: (T) -> String,
-        sizeOf: (Uri) -> Long
+        sizeOf: (Uri) -> Long,
+        hasFolder: (T) -> Boolean = { false }
     ): List<T> {
         if (items.size < 2) return items
         val removed = HashSet<Int>()
@@ -148,7 +149,8 @@ internal object BookAccess {
         fun better(a: Int, b: Int): Int {
             val aTree = isTreeBased(uriOf(items[a]))
             val bTree = isTreeBased(uriOf(items[b]))
-            return if (bTree && !aTree) b else a
+            if (bTree != aTree) return if (bTree) b else a
+            return if (hasFolder(items[b]) && !hasFolder(items[a])) b else a
         }
 
         val byKey = HashMap<String, Int>()
