@@ -42,6 +42,12 @@ object LibraryFolders {
         return null
     }
 
+    /** `primary:Download/sub` for `primary:Download/sub/a.pdf`; `primary:` for a file at the top. */
+    fun parentDocId(docId: String): String {
+        val slash = docId.lastIndexOf('/')
+        return if (slash >= 0) docId.substring(0, slash) else docId.substringBefore(':') + ":"
+    }
+
     /** A folder is excluded when it, or any folder above it, is in the list. */
     fun isExcluded(excluded: Collection<String>, folderDocId: String): Boolean {
         val id = folderDocId.trimEnd('/')

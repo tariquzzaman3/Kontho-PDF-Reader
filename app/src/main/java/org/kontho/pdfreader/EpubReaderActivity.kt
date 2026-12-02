@@ -134,7 +134,7 @@ class EpubReaderActivity : ComponentActivity() {
                     if (isFinishing || isDestroyed) opened.close() else onBookReady(opened)
                 }
             } catch (error: Throwable) {
-                runOnUiThread { fail(error.message ?: tr("Could not open this book.", "এই বইটি খোলা যায়নি।")) }
+                runOnUiThread { fail((error.message ?: error.javaClass.simpleName).ifBlank { tr("Could not open this book.", "এই বইটি খোলা যায়নি।") }) }
             }
         }, "kontho-epub-open").apply { isDaemon = true }.start()
     }

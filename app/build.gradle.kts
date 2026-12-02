@@ -64,8 +64,8 @@ android {
         applicationId = "org.kontho.pdfreader"
         minSdk = 23
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.9.8"
+        versionCode = 30
+        versionName = "0.9.9"
         manifestPlaceholders["appLabel"] = "Kontho PDF Reader"
 
         // Keep the APK small: real phones are arm64 or 32-bit ARM. x86 is only emulators.
