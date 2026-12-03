@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var libraryCount: TextView
     private lateinit var librarySwipe: SwipeRefreshLayout
     private lateinit var readerScroll: ScrollView
-    private lateinit var horizontalPageScroll: HorizontalScrollView
+    private lateinit var horizontalPageScroll: PagerScrollView
     private lateinit var pagesContainer: LinearLayout
     private lateinit var readerMenuButton: TextView
     private lateinit var readerPageTitle: TextView
@@ -1381,7 +1381,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }.apply {
             setBackgroundColor(if (dark) Color.rgb(34, 38, 36) else Color.rgb(221, 225, 222))
         }
-        horizontalPageScroll = HorizontalScrollView(this).apply {
+        horizontalPageScroll = PagerScrollView(this).apply {
             isFillViewport = false
             clipToPadding = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -1501,8 +1501,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             val trackBottom = (root.height - dp(78)).coerceAtLeast(trackTop + dp(1))
                             val fraction = ((event.rawY - location[1] - trackTop) /
                                 (trackBottom - trackTop).toFloat()).coerceIn(0f, 1f)
-                            val maximumScroll = (pagesContainer.height - readerScroll.height).coerceAtLeast(0)
-                            readerScroll.scrollTo(0, (maximumScroll * fraction).roundToInt())
+                            if (pdfScrollMode().horizontal) {
+                                if (pageFrames.isNotEmpty()) scrollToPageNow((fraction * pageFrames.lastIndex).roundToInt())
+                            } else {
+                                val maximumScroll = (pagesContainer.height - readerScroll.height).coerceAtLeast(0)
+                                readerScroll.scrollTo(0, (maximumScroll * fraction).roundToInt())
+                            }
                         }
                         true
                     }
@@ -1653,7 +1657,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val mode = pdfScrollMode()
                     if (!touchDidMove) {
 
-                        val step = ReaderScroll.tapStep(this, mode, event.x, event.y, readerScroll.width, readerScroll.height)
+                        val step = ReaderScroll.tapStep(this, mode, event.x - horizontalPageScroll.scrollX, event.y, horizontalPageScroll.width, readerScroll.height)
                         if (step == 0) showReaderOverlays() else pdfStep(step, mode)
                     } else if (!pinched && !scaling && zoomScale <= 1.05f) {
                         val step = PageTurn.swipeStep(mode, event.x - touchDownX, event.y - touchDownY, touchSlop * 4f)
@@ -1667,6 +1671,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         readerScroll.setOnScrollChangeListener { _, _, _, _, _ ->
             updateCurrentPageFromScroll()
             updateVisiblePages()
+        }
+        horizontalPageScroll.setOnScrollChangeListener { _, _, _, _, _ ->
+            if (pdfScrollMode().horizontal) {
+                updateCurrentPageFromScroll()
+                updateVisiblePages()
+            }
         }
 
         setContentView(root)
@@ -1706,8 +1716,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
         ReaderScroll.showDialog(this, pdfScrollMode(), { chosen ->
             ReaderScroll.save(this, BookFormats.key(book.uri), chosen)
+            val wasHorizontal = pdfScrollMode().horizontal
             scrollModeKey = book.uri.toString()
             scrollModeValue = chosen
+            if (chosen.horizontal || wasHorizontal) {
+                if (!showingLibrary && pageDimensions.isNotEmpty()) buildContinuousPages(++readerGeneration, currentPage)
+            }
         }) { showReaderOverlays() }
     }
 
@@ -1821,6 +1835,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         setStroke(dp(1), Color.argb(90, 255, 255, 255))
     }
 
+    private fun pagesTotalWidth(contentWidth: Int): Int =
+        if (pdfScrollMode().horizontal) (contentWidth - dp(14) + dp(4)).coerceAtLeast(dp(124)) * pageDimensions.size.coerceAtLeast(1) + dp(6)
+        else contentWidth
+
+    private fun pageLeftOffset(index: Int): Int {
+        val frame = pageFrames[index]
+        return (frame.left - (horizontalPageScroll.width - frame.width) / 2).coerceAtLeast(0)
+    }
+
+    private fun scrollToPageNow(index: Int) {
+        if (index !in pageFrames.indices) return
+        readerScroll.scrollTo(0, 0)
+        horizontalPageScroll.scrollTo(pageLeftOffset(index), 0)
+    }
+
     private fun contentPageWidth(): Int {
         basePageWidthPx = (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(200))
         return (basePageWidthPx * zoomScale).roundToInt().coerceAtLeast(dp(200))
@@ -1830,15 +1859,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         zoomScale = newScale.coerceIn(0.6f, 3.0f)
         val width = contentPageWidth()
         val oldScrollX = if (::horizontalPageScroll.isInitialized) horizontalPageScroll.scrollX else 0
+        val totalWidth = pagesTotalWidth(width)
         if (::pagesContainer.isInitialized) {
-            pagesContainer.layoutParams = pagesContainer.layoutParams.apply { this.width = width }
+            pagesContainer.layoutParams = pagesContainer.layoutParams.apply { this.width = totalWidth }
         }
         if (::readerScroll.isInitialized) {
-            readerScroll.layoutParams = readerScroll.layoutParams.apply { this.width = width }
+            readerScroll.layoutParams = readerScroll.layoutParams.apply { this.width = totalWidth }
         }
+        if (::horizontalPageScroll.isInitialized) horizontalPageScroll.locked = pdfScrollMode().horizontal && zoomScale <= 1.05f
         if (::horizontalPageScroll.isInitialized) {
             horizontalPageScroll.post {
-                val maximum = (width - horizontalPageScroll.width).coerceAtLeast(0)
+                val maximum = (totalWidth - horizontalPageScroll.width).coerceAtLeast(0)
                 horizontalPageScroll.scrollTo(oldScrollX.coerceIn(0, maximum), 0)
             }
         }
@@ -1885,9 +1916,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         pageBitmaps.clear()
         queuedPageRenders.clear()
 
+        val horizontal = pdfScrollMode().horizontal
+        val reversed = pdfScrollMode() == ScrollMode.RTL
         val contentWidth = contentPageWidth()
-        pagesContainer.layoutParams = pagesContainer.layoutParams.apply { width = contentWidth }
-        readerScroll.layoutParams = readerScroll.layoutParams.apply { width = contentWidth }
+        pagesContainer.orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        pagesContainer.layoutParams = pagesContainer.layoutParams.apply { width = pagesTotalWidth(contentWidth) }
+        readerScroll.layoutParams = readerScroll.layoutParams.apply { width = pagesTotalWidth(contentWidth) }
+        horizontalPageScroll.locked = horizontal && zoomScale <= 1.05f
         pageDimensions.forEachIndexed { index, size ->
             val imageWidth = (contentWidth - dp(14)).coerceAtLeast(dp(120))
             val pageHeight = (imageWidth.toFloat() * size.second / size.first)
@@ -1912,7 +1947,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ))
             }
-            pagesContainer.addView(pageFrame, LinearLayout.LayoutParams(imageWidth, pageHeight).apply {
+            pagesContainer.addView(pageFrame, if (reversed) 0 else -1, LinearLayout.LayoutParams(imageWidth, pageHeight).apply {
                 leftMargin = dp(2)
                 rightMargin = dp(2)
                 bottomMargin = dp(5)
@@ -1928,10 +1963,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (pageDimensions.isNotEmpty()) setBusy("Loading PDF page ${currentPage + 1}…")
         readerScroll.post {
             if (generation == readerGeneration && !showingLibrary && pageImages.isNotEmpty()) {
-                readerScroll.scrollTo(0, pageFrames[currentPage].top)
-                horizontalPageScroll.scrollTo(
-                    ((contentWidth - horizontalPageScroll.width) / 2).coerceAtLeast(0), 0
-                )
+                if (horizontal) {
+                    scrollToPageNow(currentPage)
+                } else {
+                    readerScroll.scrollTo(0, pageFrames[currentPage].top)
+                    horizontalPageScroll.scrollTo(
+                        ((contentWidth - horizontalPageScroll.width) / 2).coerceAtLeast(0), 0
+                    )
+                }
                 updateVisiblePages()
             } else if (pageDimensions.isEmpty()) {
                 clearBusy()
@@ -1941,10 +1980,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun updateCurrentPageFromScroll() {
         if (!::readerScroll.isInitialized || pageImages.isEmpty()) return
-        val targetY = readerScroll.scrollY + readerScroll.height / 2
-        val found = pageFrames.indexOfFirst { targetY >= it.top && targetY <= it.bottom }
-        val visibleIndex = (if (found >= 0) found else pageFrames.indexOfLast { it.top <= targetY })
-            .coerceIn(0, pageFrames.lastIndex)
+        val horizontal = pdfScrollMode().horizontal
+        val visibleIndex = if (horizontal) {
+            val targetX = horizontalPageScroll.scrollX + horizontalPageScroll.width / 2
+            pageFrames.indices.minByOrNull { kotlin.math.abs((pageFrames[it].left + pageFrames[it].right) / 2 - targetX) } ?: 0
+        } else {
+            val targetY = readerScroll.scrollY + readerScroll.height / 2
+            val found = pageFrames.indexOfFirst { targetY >= it.top && targetY <= it.bottom }
+            (if (found >= 0) found else pageFrames.indexOfLast { it.top <= targetY }).coerceIn(0, pageFrames.lastIndex)
+        }
         if (visibleIndex != currentPage) {
             currentPage = visibleIndex
             pageText = pageTextCache[currentPage].orEmpty()
@@ -1955,12 +1999,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun updateVisiblePages() {
         if (!::readerScroll.isInitialized || pageImages.isEmpty()) return
-        val viewportTop = readerScroll.scrollY
-        val viewportBottom = viewportTop + readerScroll.height
-        val margin = readerScroll.height.coerceAtLeast(dp(500))
+        val horizontal = pdfScrollMode().horizontal
+        val viewportStart = if (horizontal) horizontalPageScroll.scrollX else readerScroll.scrollY
+        val viewportEnd = viewportStart + if (horizontal) horizontalPageScroll.width else readerScroll.height
+        val margin = (if (horizontal) horizontalPageScroll.width else readerScroll.height).coerceAtLeast(dp(500))
         pageImages.indices.filter { index ->
-            pageFrames[index].bottom >= viewportTop - margin &&
-                pageFrames[index].top <= viewportBottom + margin
+            val frame = pageFrames[index]
+            val start = if (horizontal) frame.left else frame.top
+            val end = if (horizontal) frame.right else frame.bottom
+            end >= viewportStart - margin && start <= viewportEnd + margin
         }.forEach { renderPageIntoView(it, readerGeneration) }
         trimReaderBitmaps()
     }
@@ -2464,7 +2511,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         pageText = pageTextCache[index].orEmpty()
         readerScroll.post {
             if (index in pageImages.indices) {
-                readerScroll.smoothScrollTo(0, pageFrames[index].top)
+                if (pdfScrollMode().horizontal) {
+                    readerScroll.scrollTo(0, 0)
+                    horizontalPageScroll.smoothScrollTo(pageLeftOffset(index), 0)
+                } else {
+                    readerScroll.smoothScrollTo(0, pageFrames[index].top)
+                }
                 renderPageIntoView(index, readerGeneration)
             }
         }
