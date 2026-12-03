@@ -3,7 +3,6 @@ package org.kontho.pdfreader
 
 import android.content.Context
 
-/** Where on the reader screen a button can be placed. Back, title and ⋮ are fixed and are not zones. */
 enum class ReaderZone(val id: String, val en: String, val bn: String) {
     LEFT("L", "Left", "বাঁ"),
     BOTTOM("B", "Bottom", "নিচে"),
@@ -12,7 +11,6 @@ enum class ReaderZone(val id: String, val en: String, val bn: String) {
     fun label(context: Context): String = if (Ui.isBangla(context)) bn else en
 }
 
-/** Every button the reader can show. The user places them in Left, Bottom or Right (or leaves them off) in Settings. */
 enum class ReaderAction(val id: String, val icon: Int, val en: String, val bn: String) {
     READ_ALOUD("read_aloud", R.drawable.ic_read_aloud, "Read aloud", "পড়ে শোনান"),
     ROTATE("rotate", R.drawable.ic_rotate_screen, "Rotate screen", "স্ক্রিন ঘোরান"),
@@ -29,7 +27,6 @@ enum class ReaderAction(val id: String, val icon: Int, val en: String, val bn: S
 
     fun label(context: Context): String = if (Ui.isBangla(context)) bn else en
 
-    /** Whether this button makes sense for a given kind of book. */
     fun appliesTo(kind: BookKind): Boolean = when (this) {
         COMMENTS -> kind == BookKind.PDF
         TEXT_SIZE -> kind != BookKind.COMIC
@@ -42,7 +39,6 @@ enum class ReaderAction(val id: String, val icon: Int, val en: String, val bn: S
     }
 }
 
-/** Which buttons sit in which zone, in order. Pure data so it can be tested without Android. */
 class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
     private val map: Map<ReaderZone, List<ReaderAction>>
 
@@ -57,14 +53,12 @@ class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
 
     fun zoneOf(action: ReaderAction): ReaderZone? = ReaderZone.values().firstOrNull { action in map.getValue(it) }
 
-    /** Moves [action] to the end of [zone], or removes it from the layout when [zone] is null. */
     fun place(action: ReaderAction, zone: ReaderZone?): ReaderLayout {
         val next = ReaderZone.values().associateWith { z -> map.getValue(z).filter { it != action } }.toMutableMap()
         if (zone != null) next[zone] = next.getValue(zone) + action
         return ReaderLayout(next)
     }
 
-    /** Moves [action] one step earlier (-1) or later (+1) inside its zone. */
     fun nudge(action: ReaderAction, delta: Int): ReaderLayout {
         val zone = zoneOf(action) ?: return this
         val list = map.getValue(zone).toMutableList()
@@ -98,7 +92,6 @@ class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
             return ReaderLayout(zones)
         }
 
-        /** Before zones, only a bottom row was saved ("reader_buttons"); the side buttons were fixed. */
         fun fromLegacyBottom(text: String?): ReaderLayout {
             if (text == null) return DEFAULT
             val bottom = text.split(',').mapNotNull { ReaderAction.byId(it.trim()) }
@@ -131,7 +124,6 @@ class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
     }
 }
 
-/** The "keep screen awake" choice, shared by every reader. */
 object KeepAwake {
     private const val KEY = "keep_screen_awake"
 

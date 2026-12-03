@@ -29,13 +29,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.Locale
 
-/**
- * "Voice" screen: pick who reads books aloud. Best first:
- *   1. Azure neural voice  (online, the person's own free Azure key)
- *   2. MMS offline voice   (one-time download, no internet afterwards)
- *   3. Device voice        (Android's built-in engine, works immediately)
- * The device voice stays the default until the person chooses otherwise.
- */
 class VoiceSettingsActivity : ComponentActivity() {
     private lateinit var palette: Palette
     private lateinit var column: LinearLayout
@@ -189,8 +182,6 @@ class VoiceSettingsActivity : ComponentActivity() {
         super.onStop()
     }
 
-    // ---------------------------------------------------------------- cards
-
     private fun addCard(id: String, title: String, badge: String, tagline: String) {
         val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -289,8 +280,6 @@ class VoiceSettingsActivity : ComponentActivity() {
         }
     }
 
-    // ---------------------------------------------------------------- Azure
-
     private var azureGuideOpen: Boolean? = null
 
     private fun buildAzureBody(body: LinearLayout) {
@@ -386,9 +375,6 @@ class VoiceSettingsActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
     }
-
-
-    // ---- Azure: step-by-step key guide
 
     private fun addAzureGuide(body: LinearLayout) {
         val open = azureGuideOpen ?: !AzureConfig.isConfigured(this)
@@ -517,8 +503,6 @@ class VoiceSettingsActivity : ComponentActivity() {
         }
     }
 
-    // ---------------------------------------------------------------- MMS
-
     private fun buildMmsBody(body: LinearLayout) {
         mmsProgressBar = null
         mmsProgressText = null
@@ -618,8 +602,6 @@ class VoiceSettingsActivity : ComponentActivity() {
         ).apply { topMargin = dp(12) })
     }
 
-    // ---------------------------------------------------------------- System
-
     private fun buildSystemBody(body: LinearLayout) {
         body.addView(note(
             t("Uses the voice installed on this phone, so it works offline. Quality depends on the speech engine you have. " +
@@ -648,8 +630,6 @@ class VoiceSettingsActivity : ComponentActivity() {
             isHorizontalScrollBarEnabled = false
             addView(child)
         }
-
-    // ---------------------------------------------------------------- speed, pitch and reading options
 
     private val prefs by lazy { getSharedPreferences(Ui.PREFS, MODE_PRIVATE) }
 
@@ -737,8 +717,6 @@ class VoiceSettingsActivity : ComponentActivity() {
             t("Tries to leave out a line that matches the book title at the top or bottom of a page.", "পাতার শুরু বা শেষে বইয়ের নামের মতো লাইন বাদ দেওয়ার চেষ্টা করবে।")
         )
     }
-
-    // ---------------------------------------------------------------- device Bangla voice chooser
 
     private var deviceTts: TextToSpeech? = null
     private var deviceTtsReady = false
@@ -840,8 +818,6 @@ class VoiceSettingsActivity : ComponentActivity() {
             .setNegativeButton(t("Close", "বন্ধ"), null)
             .show()
     }
-
-    // ---------------------------------------------------------------- pronunciation corrections
 
     private fun addCorrectionsCard() {
         val outer = LinearLayout(this).apply {
@@ -958,7 +934,6 @@ class VoiceSettingsActivity : ComponentActivity() {
         hearWord(word, pending)
     }
 
-    /** Speaks the word through the chosen voice with [table] applied, just like real reading. */
     private fun hearWord(word: String, table: Map<String, String>) {
         val engine = VoiceEngines.selected(this)
         if (engine == VoiceEngines.SYSTEM) {
@@ -969,7 +944,7 @@ class VoiceSettingsActivity : ComponentActivity() {
         VoiceRuntime.stopAll()
         testingEngine = null
         val speaker = VoiceRuntime.speaker(this, engine) ?: return
-        // speaker() reloads the saved list, so the pending list goes in afterwards.
+
         BanglaTextPrep.userCorrections = LinkedHashMap(table)
         val rate = getSharedPreferences(Ui.PREFS, MODE_PRIVATE).getFloat("narration_rate", 0.85f).coerceIn(0.5f, 1.5f)
         corrHearing = true
@@ -1000,8 +975,6 @@ class VoiceSettingsActivity : ComponentActivity() {
         }
         startActivity(Intent.createChooser(send, t("Share my list", "আমার তালিকা পাঠান")))
     }
-
-    // ---------------------------------------------------------------- test voice
 
     private fun runTest(engine: String) {
         if (testingEngine == engine) {
@@ -1036,8 +1009,6 @@ class VoiceSettingsActivity : ComponentActivity() {
             }
         })
     }
-
-    // ---------------------------------------------------------------- small helpers
 
     private fun note(text: String): TextView = Ui.text(this, text, 12f, palette.textMuted).apply {
         setLineSpacing(0f, 1.15f)

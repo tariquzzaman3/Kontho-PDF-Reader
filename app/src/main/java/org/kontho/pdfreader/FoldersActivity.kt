@@ -8,7 +8,6 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 
-/** Settings → Book folders: where Kontho looks for books, and where Download saves them. */
 class FoldersActivity : PageActivity() {
     private val addFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -47,7 +46,7 @@ class FoldersActivity : PageActivity() {
 
     override fun onResume() {
         super.onResume()
-        reload() // the permission screen may have just changed All files access
+        reload()
     }
 
     private fun reload() {

@@ -7,11 +7,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
 
-/**
- * Settings for the optional Microsoft Azure neural voice. Kontho has no server of its own, so the
- * person brings their own Azure Speech key; Azure's free tier (F0) covers 500,000 characters of
- * neural speech each month. The key is kept only in the app's private storage on this phone.
- */
 object AzureConfig {
     const val KEY_API_KEY = "azure_api_key"
     const val KEY_REGION = "azure_region"
@@ -59,7 +54,6 @@ object AzureConfig {
         return now.get(Calendar.YEAR) * 100 + now.get(Calendar.MONTH) + 1
     }
 
-    /** Characters this phone has sent to Azure this calendar month (the free quota is per Azure account). */
     @Synchronized
     fun usedThisMonth(context: Context): Long {
         val p = prefs(context)
@@ -74,7 +68,6 @@ object AzureConfig {
     }
 }
 
-/** Reads text aloud with an Azure neural voice (bn-BD Nabanita or Pradeep) over the REST API. */
 class AzureSpeaker(context: Context) : PipelinedSpeaker(context) {
     private companion object {
         const val SAMPLE_RATE = 24_000
@@ -126,7 +119,7 @@ class AzureSpeaker(context: Context) : PipelinedSpeaker(context) {
     }
 
     override fun unload() {
-        // Nothing is kept in memory between requests.
+
     }
 
     private fun request(key: String, region: String, ssml: String): ShortArray {

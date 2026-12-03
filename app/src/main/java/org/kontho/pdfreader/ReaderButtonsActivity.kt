@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
-/** Settings → Appearance → Reader buttons: pick which buttons the reader's bottom row shows, and in what order. */
 class ReaderButtonsActivity : ComponentActivity() {
     private lateinit var palette: Palette
     private lateinit var list: LinearLayout

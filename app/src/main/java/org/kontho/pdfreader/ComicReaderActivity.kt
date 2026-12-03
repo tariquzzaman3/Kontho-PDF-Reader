@@ -20,7 +20,6 @@ import android.widget.EditText
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -34,10 +33,6 @@ import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import java.util.concurrent.Executors
 
-/**
- * Reads CBZ and CBR comics and manga. Three ways to read: pages left to right, pages right to left
- * (manga), or one long vertical strip (webtoons). Tap the middle to show or hide the controls.
- */
 class ComicReaderActivity : ComponentActivity() {
     private val palette = Palette(true)
     private val handler = Handler(Looper.getMainLooper())
@@ -131,8 +126,6 @@ class ComicReaderActivity : ComponentActivity() {
             .show()
     }
 
-    // ---------------------------------------------------------------- reader
-
     private fun onSourceReady(opened: ComicSource) {
         if (opened.pageCount == 0) {
             opened.close()
@@ -164,7 +157,7 @@ class ComicReaderActivity : ComponentActivity() {
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING) chrome.hide()
             }
         })
-        // Webtoon strips have no per-page tap handler, so read taps here: middle toggles, top/bottom scroll.
+
         val taps = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (mode == MODE_WEBTOON) onStripTap(e.y, recycler.height)
@@ -299,8 +292,6 @@ class ComicReaderActivity : ComponentActivity() {
         ) { chrome.keepVisible() }
     }
 
-    // ---------------------------------------------------------------- read aloud (optional, by scanning the page)
-
     private var narrating = false
     private var narrationRun = 0
     private var tts: android.speech.tts.TextToSpeech? = null
@@ -410,7 +401,6 @@ class ComicReaderActivity : ComponentActivity() {
         }
     }
 
-    /** Scans one page with Tesseract (the same OCR the PDF reader uses for scanned pages). */
     private fun recognize(page: Int): String {
         val languages = OcrEngines.languages(this)
         var announced = false
@@ -457,7 +447,6 @@ class ComicReaderActivity : ComponentActivity() {
             .show()
     }
 
-    /** A tap on the vertical strip: middle toggles the controls, top and bottom scroll a screenful. */
     private fun onStripTap(y: Float, height: Int) {
         when (ReaderScroll.tapStep(this, ScrollMode.VERTICAL, 0f, y, 0, height)) {
             -1 -> recycler.smoothScrollBy(0, -(height * 0.85f).toInt())
@@ -465,8 +454,6 @@ class ComicReaderActivity : ComponentActivity() {
             else -> toggleBars()
         }
     }
-
-    // ---------------------------------------------------------------- modes and pages
 
     private fun applyMode(newMode: String, page: Int) {
         mode = newMode
@@ -557,8 +544,6 @@ class ComicReaderActivity : ComponentActivity() {
         if (::pageLabel.isInitialized) pageLabel.text = "${currentPage + 1} / $count"
     }
 
-    // ---------------------------------------------------------------- page images
-
     private fun targetWidth(): Int {
         val screen = resources.displayMetrics.widthPixels
         return if (mode == MODE_WEBTOON) screen else minOf(screen * 2, 2400)
@@ -572,7 +557,7 @@ class ComicReaderActivity : ComponentActivity() {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= target) sample *= 2
-            // Keep one page under about 24 MB, even for very long strips.
+
             while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) * 4L > 24L * 1024 * 1024) sample *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             pages.open(index).use { BitmapFactory.decodeStream(it, null, options) }
@@ -649,8 +634,6 @@ class ComicReaderActivity : ComponentActivity() {
             holder.image.setImageBitmap(bitmap)
         }
     }
-
-    // ---------------------------------------------------------------- lifecycle
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)

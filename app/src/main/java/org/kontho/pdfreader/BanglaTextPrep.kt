@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.kontho.pdfreader
 
-/*
- * Text preparation for neural voices. This file is deliberately free of Android classes so the
- * rules can be unit-tested on a plain JVM.
- */
-
-/** One piece of text to synthesise, followed by a pause in milliseconds. */
 class SpeechChunk(val text: String, val pauseMs: Int)
 
 object BanglaTextPrep {
@@ -14,27 +8,18 @@ object BanglaTextPrep {
     private const val HASANTA = '্'
     private const val O_KAR = 'ো'
 
-    // Silence added at punctuation. The voice's own leading and trailing silence is trimmed from
-    // every piece (see AudioTrim), so these are the only pauses and they are the same every time.
-    // The end of a paragraph is deliberately no longer than a full stop.
     const val PAUSE_PHRASE_MS = 120
     const val PAUSE_SENTENCE_MS = 280
     const val PAUSE_PARAGRAPH_MS = PAUSE_SENTENCE_MS
 
-    /** Letter, its decomposed (base + nukta) spelling, and a fallback if the model knows neither. */
     private class NuktaLetter(val single: Char, val pair: String, val fallback: String)
 
     private val nuktaLetters = listOf(
-        NuktaLetter('ড়', "ড়", "র"), // ড়
-        NuktaLetter('ঢ়', "ঢ়", "র"), // ঢ়
-        NuktaLetter('য়', "য়", "য")  // য়
+        NuktaLetter('ড়', "ড়", "র"),
+        NuktaLetter('ঢ়', "ঢ়", "র"),
+        NuktaLetter('য়', "য়", "য")
     )
 
-    /**
-     * ড় ঢ় য় can be written as one character or as a letter plus a nukta mark, and PDF text uses
-     * both. A character-based voice only knows the spelling it was trained on, so we convert to
-     * whichever spelling appears in the model's own symbol list.
-     */
     fun fixNukta(text: String, symbols: Set<String>): String {
         var out = text
         for (letter in nuktaLetters) {
@@ -60,12 +45,6 @@ object BanglaTextPrep {
     private fun isHighVowelSign(c: Char): Boolean =
         c == 'ি' || c == 'ী' || c == 'ু' || c == 'ূ'
 
-    /**
-     * Bangla spelling leaves the vowel "ô" unwritten after many consonants, and it is spoken as "o"
-     * when the next syllable carries ই ঈ উ ঊ: আশাকরি is said আশাকোরি, not "আশাক্রি". A character
-     * model cannot see that rule, so we write the ো-kar in explicitly. This is a heuristic and is
-     * switchable in the voice settings.
-     */
     fun harmonizeVowels(text: String): String =
         Regex("[\\u0980-\\u09FF]+").replace(text) { match -> harmonizeWord(match.value) }
 
@@ -117,11 +96,6 @@ object BanglaTextPrep {
         return out.toString()
     }
 
-    /**
-     * Some bare consonants belong to the syllable before them and take no extra vowel:
-     * এক|টি, তিন|টি, দশ|টি (a counted word plus the -টি / -টু ending) and এক|দিন, এক|চিলতে
-     * (words that start with এক). Without this guard the vowel fix said "একোটি".
-     */
     private fun closesPreviousSyllable(word: String, starts: List<Int>, ends: List<Int>, k: Int): Boolean {
         if (k == 0) return false
         if (k == 1 && starts[1] == 1 && word[0] == 'এ' && word[1] == 'ক') return true
@@ -133,13 +107,6 @@ object BanglaTextPrep {
         return false
     }
 
-    // ------------------------------------------------------------------ word exceptions
-
-    /**
-     * Words the general rules get wrong, written as: spelling → how it should be spoken.
-     * The right-hand side is what the voice is given, so it is spelled the way it sounds.
-     * Add a word here when the reader says it wrongly.
-     */
     private val pronunciationExceptions = mapOf(
         "ইসলামী" to "ইছ্লামী",
         "ইউসুফ" to "ইউছুফ",
@@ -155,7 +122,7 @@ object BanglaTextPrep {
         "যৌথ" to "যৌথো",
         "নাতনি" to "নাত্ নি",
         "একটি" to "এক টি",
-        // single digits, as the voice says them best
+
         "১" to "এ্যাক",
         "২" to "দুই",
         "৩" to "তিন",
@@ -168,14 +135,8 @@ object BanglaTextPrep {
         "০" to "শূন্নো"
     )
 
-    /** Endings that may be attached to an exception word (ইসলামীর, একটিতে). */
     private val exceptionSuffixes = listOf("দের", "ের", "কে", "রা", "তে", "র", "ে")
 
-    /**
-     * Corrections written by the person in Voice settings (spelling → how it should sound).
-     * They are checked before the built-in list, so they can also override it. Keys are stored
-     * with the nukta letters in their single-character form (see [CorrectionList.cleanWord]).
-     */
     @Volatile
     var userCorrections: Map<String, String> = emptyMap()
 
@@ -192,28 +153,19 @@ object BanglaTextPrep {
         return null
     }
 
-    /** The spoken form for a word the person or the built-in list has corrected, or null. */
     fun spokenForm(word: String): String? =
         lookup(userCorrections, word) ?: lookup(pronunciationExceptions, word)
 
-    /**
-     * Applies only the person's own corrections, leaving every other word untouched. This is what
-     * the Azure voice gets: it has its own pronunciation, but a correction should still work.
-     */
     fun applyUserCorrections(text: String): String {
         val table = userCorrections
         if (table.isEmpty()) return text
         return Regex("[\\u0980-\\u09FF]+").replace(text) { match -> lookup(table, match.value) ?: match.value }
     }
 
-    /**
-     * Respells every Bangla word for the voice: listed exceptions first, then (if enabled) the
-     * unwritten-vowel rule. Exceptions are applied even when the vowel fix is switched off.
-     */
     fun respellWords(text: String, vowelFix: Boolean): String =
         Regex("[\\u0980-\\u09FF]+").replace(text) { match ->
             val word = match.value
-            // A digit inside a bigger number (১.৫, ১,২৩৪, 12৫) is left for the number reader.
+
             val inNumber = word.all { isDigitSymbol(it) } && (
                 (match.range.first > 0 && isNumberEdge(text[match.range.first - 1])) ||
                     (match.range.last + 1 < text.length && isNumberEdge(text[match.range.last + 1]))
@@ -221,11 +173,8 @@ object BanglaTextPrep {
             (if (inNumber) null else spokenForm(word)) ?: if (vowelFix && !word.all { isDigitSymbol(it) }) harmonizeWord(word) else word
         }
 
-    // ------------------------------------------------------------------ numbers
-
     private val digitWords = arrayOf("শূন্য", "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়")
 
-    /** Spoken names of 0..99. Bangla has a separate word for every one of them. */
     private val below100 = arrayOf(
         "শূন্য", "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়",
         "দশ", "এগারো", "বারো", "তেরো", "চৌদ্দ", "পনেরো", "ষোলো", "সতেরো", "আঠারো", "উনিশ",
@@ -253,7 +202,6 @@ object BanglaTextPrep {
         return sb.toString()
     }
 
-    /** A whole number as spoken Bangla, using হাজার / লাখ / কোটি. Intended for up to 9 digits. */
     fun numberToWords(value: Long): String {
         if (value == 0L) return below100[0]
         var rest = value
@@ -280,7 +228,7 @@ object BanglaTextPrep {
         val dot = raw.indexOf('.')
         val whole = asciiDigits(if (dot >= 0) raw.substring(0, dot) else raw).replace(",", "")
         val fraction = if (dot >= 0) asciiDigits(raw.substring(dot + 1)) else ""
-        // Very long numbers and numbers with a leading zero (phone numbers, codes) are read digit by digit.
+
         val head = if (whole.length > 9 || (whole.length > 1 && whole[0] == '0')) {
             whole.map { digitWords[it - '0'] }.joinToString(" ")
         } else {
@@ -290,11 +238,6 @@ object BanglaTextPrep {
         return head + " দশমিক " + fraction.map { digitWords[it - '0'] }.joinToString(" ")
     }
 
-    /**
-     * A character-based voice has no symbols for digits, so they would simply vanish from the
-     * speech ("সাল ১৯৭১ এ" would be read "সাল এ"). Write numbers out as words instead. If the model
-     * does know digits, the text is left alone.
-     */
     fun expandNumbers(text: String, symbols: Set<String>): String {
         if (symbols.any { it.length == 1 && isDigitSymbol(it[0]) }) return text
         val number = Regex("[0-9০-৯]+(?:,[0-9০-৯]{2,3})*(?:\\.[0-9০-৯]+)?")
@@ -315,10 +258,6 @@ object BanglaTextPrep {
     private fun isWeakStop(c: Char): Boolean =
         c == ',' || c == ';' || c == ':' || c == '—' || c == '–' || c == '(' || c == ')'
 
-    /**
-     * Prepare one paragraph for a character-based offline voice: fix letters, optionally respell the
-     * unwritten vowel, then split at punctuation so each piece can be followed by a real pause.
-     */
     fun toChunks(
         paragraph: String,
         symbols: Set<String>,
@@ -328,7 +267,7 @@ object BanglaTextPrep {
         var prepared = paragraph.replace("‌", "").replace("‍", "")
         prepared = fixNukta(prepared, symbols)
         prepared = respellWords(prepared, vowelFix)
-        // After the vowel fix, so the number words below keep their standard spelling.
+
         prepared = expandNumbers(prepared, symbols)
 
         val raw = ArrayList<SpeechChunk>()
@@ -342,7 +281,7 @@ object BanglaTextPrep {
                     raw.add(SpeechChunk(piece, if (index == pieces.lastIndex) pause else 60))
                 }
             } else if (raw.isNotEmpty() && pause > 0) {
-                // Punctuation with no words of its own lengthens the previous pause.
+
                 val previous = raw.removeAt(raw.lastIndex)
                 raw.add(SpeechChunk(previous.text, maxOf(previous.pauseMs, pause)))
             }
@@ -364,7 +303,6 @@ object BanglaTextPrep {
         return raw
     }
 
-    /** Keep only what the voice has symbols for (plus spaces), and tidy the spacing. */
     fun filterSymbols(text: String, symbols: Set<String>): String {
         if (symbols.isEmpty()) return text.replace(Regex("\\s+"), " ").trim()
         val sb = StringBuilder()
@@ -389,10 +327,6 @@ object BanglaTextPrep {
         return pieces
     }
 
-    /**
-     * Cloud voices have their own text front end and pause handling, so they get whole sentences
-     * grouped into pieces of at most [maxChunkChars].
-     */
     fun toSentenceGroups(paragraph: String, maxChunkChars: Int = 450): List<SpeechChunk> {
         val text = applyUserCorrections(paragraph).replace(Regex("\\s+"), " ").trim()
         if (text.isEmpty()) return emptyList()
@@ -422,7 +356,6 @@ object BanglaTextPrep {
         }
     }
 
-    /** Parse sherpa-onnx tokens.txt ("symbol id" per line; the symbol itself may be a space). */
     fun parseSymbols(tokensFileText: String): Set<String> {
         val symbols = HashSet<String>()
         for (rawLine in tokensFileText.split('\n')) {

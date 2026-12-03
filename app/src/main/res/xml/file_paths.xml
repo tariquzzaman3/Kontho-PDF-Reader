@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Lets Kontho share a book it opened by path (with "All files access"); Android needs a content address for that. -->
-    <root-path name="storage" path="." />
+    <external-path name="external" path="." />
+    <root-path name="storage" path="storage/" />
 </paths>

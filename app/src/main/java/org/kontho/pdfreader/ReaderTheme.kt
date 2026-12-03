@@ -7,7 +7,6 @@ import android.graphics.ColorFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 
-/** The reading colours every reader offers: match the app, light, inverted, sepia or dark. */
 object ReaderTheme {
     const val AUTO = "auto"
     const val LIGHT = "light"
@@ -28,7 +27,6 @@ object ReaderTheme {
         }
     }
 
-    /** The saved choice. Old installs that had PDF night view on start with Inverted. */
     fun current(context: Context): String {
         val prefs = context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString("reader_theme", null)
@@ -43,11 +41,9 @@ object ReaderTheme {
             .apply()
     }
 
-    /** "auto" resolves to light or dark depending on the app's own theme. */
     fun effective(context: Context, theme: String = current(context)): String =
         if (theme == AUTO) (if (Ui.isDark(context)) DARK else LIGHT) else theme
 
-    /** Colour filter for page pictures (PDF pages, comic pages); null means show as they are. */
     fun pageFilter(context: Context, theme: String = current(context)): ColorFilter? = when (effective(context, theme)) {
         INVERTED, DARK -> ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
             -1f, 0f, 0f, 0f, 255f,
@@ -67,7 +63,6 @@ object ReaderTheme {
         else -> null
     }
 
-    /** Background shown behind or around a page. */
     fun pageBackground(context: Context, theme: String = current(context)): Int = when (effective(context, theme)) {
         INVERTED, DARK -> Color.BLACK
         SEPIA -> 0xFFF4ECD8.toInt()
@@ -76,7 +71,6 @@ object ReaderTheme {
 
     class TextColors(val background: Int, val text: Int, val link: Int, val dark: Boolean)
 
-    /** Colours for flowing text (EPUB). Inverted is white-on-black; Dark is a softer grey. */
     fun textColors(context: Context, theme: String = current(context)): TextColors = when (effective(context, theme)) {
         INVERTED -> TextColors(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF8FE3C4.toInt(), true)
         DARK -> TextColors(0xFF121212.toInt(), 0xFFD8D8D8.toInt(), 0xFF7FD6B8.toInt(), true)

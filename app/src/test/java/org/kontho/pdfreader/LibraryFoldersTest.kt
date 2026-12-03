@@ -58,7 +58,7 @@ class LibraryFoldersTest {
     fun treeShowsFoldersFirstAndHidesEmptyOnes() {
         val top = LibraryFolders.level(files, { seg(it) }, emptyList())
         assertEquals(listOf("Internal storage"), top.folders.map { it.name })
-        assertEquals(listOf("/somewhere/else/e.pdf"), top.files) // unknown place sits at the top
+        assertEquals(listOf("/somewhere/else/e.pdf"), top.files)
         val internal = LibraryFolders.level(files, { seg(it) }, listOf("Internal storage"))
         assertEquals(listOf("Books", "Download"), internal.folders.map { it.name })
         assertEquals(4, internal.folders.sumOf { it.count })

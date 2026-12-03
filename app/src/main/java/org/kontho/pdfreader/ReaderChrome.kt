@@ -15,31 +15,25 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/**
- * The controls every reader shares, so a PDF, a book and a comic feel the same:
- * - top: back button and title (left) and the ⋮ menu (right)
- * - left, right and bottom: groups of buttons the person places in Settings (long-press any to edit)
- * Everything shows together and hides together after 4 seconds.
- */
 class ReaderChrome(
     private val activity: Activity,
     private val root: FrameLayout,
     private val kind: BookKind,
     private val title: String,
     private val handlers: Handlers,
-    /** The PDF screen already has its own title and ⋮ button; it asks for only the extra controls. */
+
     private val ownsTopBar: Boolean = true,
     private val topOffsetDp: Int = 0,
-    /** The PDF screen runs its own 4-second timer, so it turns this one off. */
+
     private val autoHide: Boolean = true
 ) {
     class Handlers(
         val onBack: () -> Unit = {},
         val onMenu: (View) -> Unit = {},
-        /** Buttons this reader can actually do; others are left out wherever the person placed them. */
+
         val actions: Map<ReaderAction, () -> Unit> = emptyMap(),
         val isActive: (ReaderAction) -> Boolean = { false },
-        /** Called with true when the button editor opens and false when it closes, so the reader can pause its own timer. */
+
         val onEditing: (Boolean) -> Unit = {}
     )
 
@@ -164,13 +158,11 @@ class ReaderChrome(
         layout()
     }
 
-    /** Another view (for example a page slider) that should show and hide together with the controls. */
     fun attach(view: View) {
         views += view
         view.visibility = if (shown) View.VISIBLE else View.GONE
     }
 
-    /** Rebuilds the left, bottom and right groups from the layout chosen in Settings. */
     fun rebuild() {
         row.removeAllViews()
         side.removeAllViews()
@@ -221,7 +213,6 @@ class ReaderChrome(
 
     fun rebuildRow() = rebuild()
 
-    /** Opens the pop-up for choosing the bottom-row buttons, then redraws the row. */
     fun editButtons() {
         pauseHide()
         handlers.onEditing(true)
@@ -232,7 +223,6 @@ class ReaderChrome(
         }
     }
 
-    /** Re-tints buttons that are "on" (for example while reading aloud). */
     fun refresh() {
         for ((action, icon) in icons) icon.setColorFilter(if (handlers.isActive(action)) green else Color.WHITE)
     }
@@ -243,7 +233,6 @@ class ReaderChrome(
         layout()
     }
 
-    /** Lifts the bottom row, for example above a playback panel. */
     var bottomExtraDp = 0
         set(value) {
             field = value
@@ -288,13 +277,11 @@ class ReaderChrome(
 
     fun toggle() = if (shown) hide() else show()
 
-    /** Restarts the 4-second timer; call after any touch on a control. */
     fun keepVisible() {
         handler.removeCallbacks(hideRunnable)
         if (shown && autoHide) handler.postDelayed(hideRunnable, HIDE_MS)
     }
 
-    /** Stops auto-hide while a dialog is open. */
     fun pauseHide() = handler.removeCallbacks(hideRunnable)
 
     fun destroy() = handler.removeCallbacks(hideRunnable)
@@ -302,7 +289,6 @@ class ReaderChrome(
     companion object {
         const val HIDE_MS = 4_000L
 
-        /** A simple ⋮ menu: a list of actions in the app's own dialog. */
         fun showMenu(activity: Activity, title: String, items: List<Pair<String, () -> Unit>>, onClosed: () -> Unit = {}) {
             KDialog(activity)
                 .setTitle(title)
@@ -312,7 +298,6 @@ class ReaderChrome(
                 .show()
         }
 
-        /** Choose one of the reading colours. */
         fun showThemeDialog(activity: Activity, onChosen: (String) -> Unit) {
             val themes = ReaderTheme.ALL
             val current = ReaderTheme.current(activity)

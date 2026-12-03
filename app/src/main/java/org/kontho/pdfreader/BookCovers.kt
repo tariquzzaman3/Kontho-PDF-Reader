@@ -9,14 +9,13 @@ import com.github.junrar.Archive
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/** Library thumbnails for EPUB and comic files: the cover, or the first page. */
 object BookCovers {
     fun load(context: Context, uri: Uri, name: String, maxWidth: Int, maxHeight: Int): Bitmap? {
         val extension = BookFormats.extensionOf(name)
-        if (extension == "txt" || extension == "docx") return null // no cover to show
+        if (extension == "txt" || extension == "docx") return null
         return try {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                // A seekable file descriptor can be opened as a path, which ZIP and RAR readers need.
+
                 val file = File("/proc/self/fd/${descriptor.fd}")
                 val bytes = if (extension == "epub") epubCover(file) else comicCover(file)
                 bytes?.let { decode(it, maxWidth, maxHeight) }

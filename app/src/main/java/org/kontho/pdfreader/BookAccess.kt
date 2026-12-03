@@ -6,11 +6,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.FileNotFoundException
 
-/**
- * Helpers for reaching a PDF that came from somewhere other than the library folder
- * (a browser, a file manager, the document picker) and for telling the same file apart
- * when it shows up through more than one address.
- */
 internal object BookAccess {
     const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
     private const val DOWNLOADS_AUTHORITY = "com.android.providers.downloads.documents"
@@ -18,7 +13,6 @@ internal object BookAccess {
 
     enum class Access { OK, DENIED, MISSING }
 
-    /** The "document id" part of a document address, whether or not it goes through a tree. */
     fun documentId(uri: Uri): String? {
         val segments = uri.pathSegments
         val index = segments.lastIndexOf("document")
@@ -32,10 +26,6 @@ internal object BookAccess {
 
     fun isTreeBased(uri: Uri): Boolean = treeId(uri) != null
 
-    /**
-     * A name for the file that does not depend on which app handed it over, for example
-     * "primary:Download/book.pdf". Null when the address does not reveal where the file is.
-     */
     fun canonicalKey(uri: Uri): String? {
         if (uri.scheme == "file") {
             val path = uri.path ?: return null
@@ -55,12 +45,6 @@ internal object BookAccess {
         }
     }
 
-    /**
-     * Android only lets Kontho read a file it has been granted. A grant on the library folder
-     * covers every file inside it, so a plain address for such a file is rewritten to go through
-     * that folder grant. The grant on [preferredTree] (the saved library folder) wins when several match.
-     * Anything that no folder grant covers is returned unchanged.
-     */
     fun stableUri(context: Context, uri: Uri, preferredTree: Uri? = null): Uri {
         if (uri.scheme != "content" || isTreeBased(uri)) return uri
         val key = canonicalKey(uri) ?: return uri
@@ -87,7 +71,6 @@ internal object BookAccess {
         return uri
     }
 
-    /** True when Android will still let Kontho read [uri] after the app restarts. */
     fun isDurable(context: Context, uri: Uri): Boolean {
         if (uri.scheme == "file") return true
         if (isTreeBased(uri)) return true
@@ -98,7 +81,6 @@ internal object BookAccess {
         }
     }
 
-    /** Cheap check that the file can be opened right now. Runs file I/O: call off the main thread. */
     fun probe(context: Context, uri: Uri): Access = try {
         val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
         if (descriptor == null) {
@@ -111,10 +93,6 @@ internal object BookAccess {
         if (isPermissionFailure(error)) Access.DENIED else Access.MISSING
     }
 
-    /**
-     * "Permission Denial: opening provider ..." arrives as a SecurityException on most phones and
-     * as a FileNotFoundException or IOException on others. All of them mean the same thing.
-     */
     fun isPermissionFailure(error: Throwable): Boolean {
         var current: Throwable? = error
         var depth = 0
@@ -131,11 +109,6 @@ internal object BookAccess {
         return false
     }
 
-    /**
-     * Collapses entries that are the same file reached through different addresses. Entries are
-     * the same when their canonical key matches, or when they share a name and a known, non-zero
-     * size. The entry that goes through a folder grant is kept, since it is the one that keeps working.
-     */
     fun <T> dedupe(
         items: List<T>,
         uriOf: (T) -> Uri,

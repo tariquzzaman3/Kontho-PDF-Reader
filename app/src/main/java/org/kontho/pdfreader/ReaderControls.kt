@@ -2,7 +2,6 @@
 package org.kontho.pdfreader
 
 import android.app.Activity
-import android.graphics.Color
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -13,12 +12,8 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 
-/** Small building blocks shared by the readers' pop-ups. */
 object ReaderControls {
-    /**
-     * A percentage you can set three ways: drag the slider, tap − and +, or type the number.
-     * [onCommit] is called with the new value after each change the person finishes.
-     */
+
     fun percentEditor(
         activity: Activity,
         palette: Palette,
@@ -117,10 +112,6 @@ object ReaderControls {
         return box
     }
 
-    /**
-     * Places each reader button in the Left, Bottom or Right group (or turns it off) and orders it inside its group.
-     * Back, the title and the ⋮ menu are fixed. Used by Settings and by the pop-up opened by long-pressing a button.
-     */
     fun buttonEditor(activity: Activity, palette: Palette, onChanged: () -> Unit): View {
         fun dp(v: Int) = Ui.dp(activity, v)
         fun t(en: String, bn: String) = if (Ui.isBangla(activity)) bn else en
@@ -158,7 +149,7 @@ object ReaderControls {
     ) {
         fun dp(v: Int) = Ui.dp(activity, v)
         fun t(en: String, bn: String) = if (Ui.isBangla(activity)) bn else en
-        // Keep the reset link (always the last child) and rebuild everything above it.
+
         val reset = if (list.childCount > 0) list.getChildAt(list.childCount - 1) else null
         list.removeAllViews()
         for (action in ReaderAction.values()) {
@@ -221,7 +212,6 @@ object ReaderControls {
         reset?.let { list.addView(it) }
     }
 
-    /** The pop-up shown when a reader button is long-pressed. */
     fun showButtonEditorDialog(activity: Activity, onClosed: () -> Unit) {
         val palette = Ui.palette(activity)
         val bn = Ui.isBangla(activity)

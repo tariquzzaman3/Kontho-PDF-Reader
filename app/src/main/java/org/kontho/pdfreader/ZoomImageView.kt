@@ -10,12 +10,8 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.ImageView
 
-/**
- * One comic page: fits the screen, pinch or double-tap to zoom, drag to look around. When the page is
- * not zoomed (or is dragged to its edge) swipes pass through so the pager can turn the page.
- */
 class ZoomImageView(context: Context) : ImageView(context) {
-    /** Called for a single tap with the tap's x position and the view's width. */
+
     var onTap: ((Float, Int) -> Unit)? = null
 
     private val drawMatrix = Matrix()

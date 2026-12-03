@@ -13,8 +13,6 @@ import android.content.res.ColorStateList
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
@@ -52,11 +50,9 @@ import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.SeekBar
 import android.widget.PopupMenu
 import android.widget.PopupWindow
 import android.widget.GridLayout
@@ -80,25 +76,17 @@ import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.Locale
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-/** [path] is the file path when it is known, used only to tell which folder the book is in. */
 private data class Book(val uri: Uri, val name: String, val path: String? = null)
 
-/** The file could not be opened because Android has not given Kontho access to it (not a password problem). */
 private class BookPermissionException(cause: Throwable) : IOException(cause.message, cause)
 
-/** The document picker, opened near the file that could not be read so it is quick to find again. */
 private class PickPdfWithHint(private val hint: () -> Uri?) : ActivityResultContracts.OpenDocument() {
     override fun createIntent(context: Context, input: Array<String>): Intent {
         val intent = super.createIntent(context, input)
@@ -136,9 +124,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var narrationRunId = 0
     private val queuedOcrPages = ConcurrentHashMap.newKeySet<String>()
     private var lastNarrationUtteranceId: String? = null
-    /** True while the current page is read by an MMS/Azure voice instead of Android's own TTS. */
+
     private var neuralActive = false
-    /** The "using the device voice instead" notice is shown once per reading session, not on every page. */
+
     private var neuralFallbackNotified = false
     private var lastNarrationMode = "device"
     private var continuousNarrationSession = false
@@ -233,7 +221,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         lastBookFolderUri = BookFolders.signature(this)
         showLibrary()
-        // Scan the folder automatically only the very first time; later, pull down to refresh.
+
         refreshLibrary(fullScan = !preferences.getBoolean(KEY_LIBRARY_SCANNED, false))
         settingsSnapshot = currentSettingsSnapshot()
         if (!getSharedPreferences("kontho_library", MODE_PRIVATE).getBoolean("setup_done", false)) {
@@ -255,18 +243,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             toast("Kontho can open PDF files shared by Android, but not direct web links.")
             return
         }
+        if (uri.scheme == "file" && pointsIntoPrivateData(uri)) return
         openGrantedPdf(uri)
+    }
+
+    private fun pointsIntoPrivateData(uri: Uri): Boolean = try {
+        val target = java.io.File(uri.path.orEmpty()).canonicalPath
+        listOf(applicationInfo.dataDir, applicationInfo.deviceProtectedDataDir).any { root ->
+            root != null && (target == root || target.startsWith("$root/"))
+        }
+    } catch (_: Exception) {
+        true
     }
 
     private fun savedFolderUri(): Uri? =
         BookFolders.all(this).firstOrNull()
 
-    /**
-     * Opens a PDF that another app, the browser or the picker handed over. If the library folder
-     * covers the file, its address is rewritten to go through that folder grant so it keeps working
-     * and shows up once in the library. A file whose permission will not last (a one-time grant from
-     * a browser, say) is opened but not added to the recent list, so no dead copy is left behind.
-     */
     private fun openGrantedPdf(uri: Uri) {
         keepReadPermission(uri)
         val stable = BookAccess.stableUri(this, uri, savedFolderUri())
@@ -281,7 +273,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private var offeredUpdateVersion: String? = null
 
-    /** If the browser finished downloading a newer APK, offer to install it right here. */
     private fun offerDownloadedUpdate() {
         if (!preferences.getBoolean("setup_done", false) || !showingLibrary) return
         val installed = try { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() } catch (_: Exception) { return }
@@ -316,8 +307,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (!preferences.getBoolean("auto_check_updates", true)) return
 
         val now = System.currentTimeMillis()
-        // Failed requests must not suppress automatic checks for a full day.
-        // Successful checks are cached for 24 hours; failures retry after 30 minutes.
+
         val lastSuccessfulCheck = preferences.getLong("last_update_success_ms", 0L)
         if (now - lastSuccessfulCheck < 24L * 60L * 60L * 1000L) return
         val lastAttempt = preferences.getLong("last_update_attempt_ms", 0L)
@@ -369,8 +359,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
             }
-            // Resolve the user's default HTTPS browser explicitly. The browser,
-            // rather than Kontho's private storage, handles the APK download.
+
             val browserPackage = packageManager.resolveActivity(
                 browserIntent,
                 android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
@@ -395,13 +384,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
-        // Settings → OCR can clear the text cache while this screen is in the background.
+
         val clearedAt = preferences.getLong(OcrEngines.KEY_CACHE_CLEARED_AT, 0L)
         if (clearedAt != seenOcrCacheClearedAt) {
             seenOcrCacheClearedAt = clearedAt
             ocrTextCache.clear()
         }
-        // Speed and pitch are edited in Settings → Reading voice while this screen waits.
+
         if (ttsReady) {
             tts?.setSpeechRate(preferences.getFloat("narration_rate", 0.85f).coerceIn(0.5f, 1.5f))
             tts?.setPitch(preferences.getFloat("narration_pitch", 1.0f).coerceIn(0.5f, 1.5f))
@@ -435,7 +424,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         if (snapshot.isNotEmpty()) settingsSnapshot = snapshot
         lastBookFolderUri = folderUri
-        // Do not scan on return or on rotation; pull down to refresh explicitly.
+
         if (::libraryGrid.isInitialized && showingLibrary) renderBookGrid()
     }
 
@@ -447,7 +436,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             showLibrary()
             books = cachedBooks
             renderBookGrid()
-            // Reflow the views after rotation without rescanning the PDF folder.
+
         } else if (currentBook != null && pageDimensions.isNotEmpty()) {
             val selectedPage = currentPage
             val generation = ++readerGeneration
@@ -464,7 +453,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         stopReaderNarration()
         releaseReaderBitmaps()
         showingLibrary = true
-        // Rotating is for the reader only: the library always follows the phone's own setting.
+
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         applyKeepScreenAwakeFlag()
         currentBook = null
@@ -559,7 +548,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val listScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, 0, 0, dp(88)) // room for the floating button under the last row
+            setPadding(0, 0, 0, dp(88))
             addView(libraryGrid, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -576,7 +565,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             ))
         }
 
-        // Floating button: open a single PDF from anywhere on the phone.
         val openPdfButton = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             contentDescription = label("Open a PDF", "PDF খুলুন")
@@ -656,10 +644,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         books = if (descending) books.sortedWith(comparator.reversed()) else books.sortedWith(comparator)
     }
 
-    /**
-     * Rebuilds the book list. The PDF folder itself is scanned only when [fullScan] is true: the first time the app
-     * opens, after choosing a folder, and when the person pulls down to refresh. Other times the saved list is reused.
-     */
     private fun refreshLibrary(fullScan: Boolean = true) {
         if (!::libraryGrid.isInitialized || !showingLibrary) return
         val generation = ++libraryScanGeneration
@@ -669,7 +653,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val found = LinkedHashMap<String, Book>()
             scanExcluded = BookFolders.excluded(this)
             val folderTree = savedFolderUri()
-            // Recent entry address (as shown in the library) -> the address that was saved.
+
             val recentOriginals = HashMap<String, Uri>()
             preferences.getStringSet(KEY_RECENT_BOOKS, emptySet()).orEmpty().forEach { value ->
                 if (generation != libraryScanGeneration) return@execute
@@ -677,12 +661,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val original = Uri.parse(value)
                     val stable = BookAccess.stableUri(this, original, folderTree)
                     when (BookAccess.probe(this, stable)) {
-                        // Android took the permission back for good: drop the blank entry.
+
                         BookAccess.Access.DENIED -> {
                             forgetRecentBook(original)
                             return@forEach
                         }
-                        // Moved, deleted or on a card that is not mounted: hide it for now.
+
                         BookAccess.Access.MISSING -> return@forEach
                         BookAccess.Access.OK -> Unit
                     }
@@ -692,12 +676,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     )
                     recentOriginals[stable.toString()] = original
                 } catch (_: Exception) {
-                    // Ignore recent entries that are no longer accessible.
+
                 }
             }
 
             if (!fullScan) {
-                // Reuse the list saved by the last scan; only check each file is still reachable.
+
                 for (cached in loadLibraryCache()) {
                     if (generation != libraryScanGeneration) return@execute
                     val key = cached.uri.toString()
@@ -724,37 +708,36 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         val folder = DocumentFile.fromTreeUri(this, treeUri)
                         if (folder != null && folder.canRead()) collectPdfBooks(folder, found, 0, generation)
                     } catch (_: SecurityException) {
-                        // This folder's permission may need to be granted again.
+
                     } catch (_: Exception) {
-                        // Keep the other folders and the recent books visible if one provider fails.
+
                     }
                 }
-                // Optional: the whole phone, when the person turned on "All files access".
-                // Scanned first so a book found both ways keeps its folder path.
+
                 if (AllFilesAccess.enabled(this)) {
                     for ((uri, name, path) in AllFilesAccess.scan(this) { generation != libraryScanGeneration }) {
-                        // Skip stale entries (files deleted long ago that the phone still lists).
-                        if (path != null && !java.io.File(path).exists()) continue
-                        if (BookAccess.probe(this, uri) != BookAccess.Access.OK) continue
+
+                        if (path != null) {
+                            if (!java.io.File(path).canRead()) continue
+                        } else if (BookAccess.probe(this, uri) != BookAccess.Access.OK) continue
                         found.getOrPut(uri.toString()) { Book(uri, name, path) }
                     }
                 }
-                // Books Kontho saved into the Downloads folder itself.
+
                 for ((uri, name, path) in BookFolders.savedDownloads(this)) {
                     if (BookAccess.probe(this, uri) == BookAccess.Access.OK) found.getOrPut(uri.toString()) { Book(uri, name, path) }
                 }
             }
 
             if (generation != libraryScanGeneration) return@execute
-            // Folders the person chose to ignore, including ones that only reached the list through a
-            // recent entry, the saved list or the phone's media database.
+
             if (scanExcluded.isNotEmpty()) {
                 found.values.removeAll { book ->
                     val folder = bookFolderDocId(book)
                     folder != null && LibraryFolders.isExcluded(scanExcluded, folder)
                 }
             }
-            // The same file can arrive twice (a recent copy plus the folder scan). Keep one.
+
             val unique = BookAccess.dedupe(
                 found.values.toList(), { it.uri }, { it.name },
                 { uri -> fileSize(uri) },
@@ -823,7 +806,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             } catch (_: SecurityException) {
-                // Skip items this document provider does not allow us to read.
+
             }
         }
     }
@@ -881,13 +864,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         renderByMode()
     }
 
-    // ------------------------------------------------------------------ folder views
-
     private lateinit var viewButton: TextView
     private var folderPath: List<String> = emptyList()
     private val redrawFolders = Runnable { if (showingLibrary) renderBookGrid() }
 
-    /** "all" (every file), "folders" (folders that hold books) or "tree" (folders inside folders). */
     private fun folderMode(): String = preferences.getString("library_folders", "all") ?: "all"
 
     private fun updateViewButton() {
@@ -909,7 +889,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         libraryGrid.parent?.let { (it as? ScrollView)?.scrollTo(0, 0) }
     }
 
-    /** The folder a book is in, as path segments (empty when it is not known). */
     private fun bookSegments(book: Book): List<String> {
         book.path?.let { LibraryFolders.segmentsFromFilePath(it) }?.let { return it }
         return try {
@@ -924,7 +903,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** `primary:Download/sub` for the folder that holds [book], or null when it is not known. */
     private fun bookFolderDocId(book: Book): String? {
         val docId = try {
             book.path?.let { LibraryFolders.docIdFromPath(it) }
@@ -981,15 +959,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 folderPath = sub.path
                 renderBookGrid()
             }
-            // At the top level these are books whose folder is unknown; they stay in All files.
+
             if (folderPath.isNotEmpty()) level.files.forEach { addBookCard(it) }
         }
     }
 
-    /**
-     * Invisible zero-height cells that give every column the same share of the width. Without them a
-     * last row (or a folder) with fewer books than columns would stretch its books across the screen.
-     */
     private fun addColumnAnchors() {
         val columns = libraryGrid.columnCount
         if (columns <= 1) return
@@ -1052,7 +1026,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun appendBookCard(book: Book) {
         if (!::libraryGrid.isInitialized || !showingLibrary) return
         if (folderMode() != "all") {
-            // Folder views are rebuilt (not appended to); wait a moment so a burst of finds draws once.
+
             mainHandler.removeCallbacks(redrawFolders)
             mainHandler.postDelayed(redrawFolders, 400)
             return
@@ -1106,7 +1080,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (widthMode == View.MeasureSpec.UNSPECIFIED || width <= 0) {
                         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                     } else {
-                        // One fixed A4 portrait frame for every grid cover (210:297).
+
                         val a4Height = (width * 297f / 210f).roundToInt()
                         super.onMeasure(
                             widthMeasureSpec,
@@ -1179,7 +1153,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             })
         }
         loadCoverThumbnail(book, cover)
-        // Gentle staggered entrance for the first screenful of cards.
+
         val position = libraryGrid.childCount - 1 - (if (libraryGrid.columnCount > 1) libraryGrid.columnCount else 0)
         if (position in 0..13) Ui.revealIn(card, position * 35L, dp(10).toFloat())
     }
@@ -1217,7 +1191,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         if (renderer.pageCount > 0) {
                             val requestedPage = coverPageFor(book.uri).coerceIn(0, renderer.pageCount - 1)
                             renderer.openPage(requestedPage).use { page ->
-                                // Bound thumbnail memory while preserving the PDF page's actual ratio.
+
                                 val scale = minOf(360f / page.width, 520f / page.height)
                                 val width = (page.width * scale).roundToInt().coerceAtLeast(1)
                                 val height = (page.height * scale).roundToInt().coerceAtLeast(1)
@@ -1230,7 +1204,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             } catch (_: Exception) {
-                // Keep the placeholder when a PDF is encrypted or cannot be rendered.
+
             }
 
             val result = bitmap
@@ -1288,7 +1262,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val opened = try {
                     contentResolver.openFileDescriptor(book.uri, "r")
                 } catch (error: Exception) {
-                    // "Permission Denial: opening provider ..." is a missing grant, not a password.
+
                     if (BookAccess.isPermissionFailure(error)) throw BookPermissionException(error)
                     throw error
                 }
@@ -1300,7 +1274,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
 
                 val renderer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                    // Android 15+ supports encrypted PDFs directly in PdfRenderer.
+
                     fileDescriptor = sourceDescriptor
                     PdfRenderer(
                         sourceDescriptor,
@@ -1310,7 +1284,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     fileDescriptor = sourceDescriptor
                     PdfRenderer(sourceDescriptor)
                 } else {
-                    // Older Android versions need PDFBox to decrypt a temporary copy.
+
                     sourceDescriptor.close()
                     val decrypted = createDecryptedPdfCache(book.uri, password)
                     decryptedPdfCacheFile = decrypted
@@ -1363,7 +1337,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         if (error is BookPermissionException) {
                             showPermissionHelp(book)
                         } else if (error is SecurityException || error is InvalidPasswordException) {
-                            // Only the PDF engine raises these once the file itself has opened.
+
                             requestPdfPassword(book, initialPage, incorrect = password != null)
                         } else if (BookAccess.isPermissionFailure(error)) {
                             showPermissionHelp(book)
@@ -1400,8 +1374,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         val root = object : FrameLayout(this) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                // Observe all multi-touch events before ScrollView/HorizontalScrollView
-                // can intercept them, so pinch zoom is reliable across the full page.
+
                 scaleGestureDetector?.onTouchEvent(event)
                 return super.dispatchTouchEvent(event)
             }
@@ -1679,7 +1652,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                     val mode = pdfScrollMode()
                     if (!touchDidMove) {
-                        // A tap: the edges turn the page (if that is switched on), the middle shows the controls.
+
                         val step = ReaderScroll.tapStep(this, mode, event.x, event.y, readerScroll.width, readerScroll.height)
                         if (step == 0) showReaderOverlays() else pdfStep(step, mode)
                     } else if (!pinched && !scaling && zoomScale <= 1.05f) {
@@ -1709,7 +1682,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var scrollModeKey: String? = null
     private var scrollModeValue = ScrollMode.VERTICAL
 
-    /** The scroll direction chosen for the open PDF (top to bottom unless the person picked another). */
     private fun pdfScrollMode(): ScrollMode {
         val uri = currentBook?.uri?.toString() ?: return ScrollMode.VERTICAL
         if (scrollModeKey != uri) {
@@ -1719,7 +1691,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return scrollModeValue
     }
 
-    /** One page forward (+1) or back (-1). Top to bottom scrolls a screenful; the sideways modes jump a page. */
     private fun pdfStep(step: Int, mode: ScrollMode) {
         if (pageImages.isEmpty()) return
         if (mode == ScrollMode.VERTICAL) {
@@ -2104,15 +2075,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         pageScrubber.text = "⋮\n${(currentPage + 1).coerceAtLeast(1)}/${pageCount.coerceAtLeast(1)}"
     }
 
-    // ---------------------------------------------------------------- reader icon bar
-
     private fun tr(en: String, bn: String): String =
         if (preferences.getString("app_language", "en") == "bn") bn else en
 
-    /**
-     * The shared reader controls (contents, comments, zoom, reading colours, and the bottom row of buttons the
-     * person chose in Settings). They appear and vanish together with the menu and title.
-     */
     private fun buildReaderActionBar(root: FrameLayout) {
         val back = Ui.iconButton(this, Palette(true), R.drawable.ic_back, tr("Back", "পেছনে")) { onBackPressed() }
         back.background = GradientDrawable().apply {
@@ -2166,8 +2131,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     (it == ReaderAction.READ_ALOUD && isNarrating && !narrationPaused) ||
                         (it == ReaderAction.KEEP_AWAKE && preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false))
                 },
-                // While the button editor is open the 4-second hide timer must not run, or the controls
-                // vanish from under the dialog; when it closes the controls come back and the timer restarts.
+
                 onEditing = { editing ->
                     if (editing) mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
                     else showReaderOverlays()
@@ -2180,14 +2144,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun showReaderActionBar() {
         val chrome = readerChrome ?: return
         readerBackButton?.visibility = View.VISIBLE
-        // Sit above the playback panel while the book is being read aloud.
+
         chrome.bottomExtraDp = if (isNarrating || narrationPaused) 88 else 0
         chrome.rebuildRow()
         chrome.show()
-    }
-
-    private fun refreshReaderActionBar() {
-        readerChrome?.refresh()
     }
 
     private fun showReaderThemeDialog() {
@@ -2242,7 +2202,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** Lists the comments saved inside the PDF (for example those added in Word) and jumps to a tapped one. */
     private fun showPdfComments() {
         val book = currentBook ?: return
         mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
@@ -2275,11 +2234,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /**
-     * Saves the open PDF straight into the phone's Downloads folder, where the browser's downloads
-     * go too. A browser can only fetch web addresses, so a local file is written there directly.
-     * Android 9 and older fall back to choosing a place to save.
-     */
     private fun downloadCurrentBook() {
         val book = currentBook
         if (book == null) {
@@ -2363,7 +2317,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        // One button: Settings → OCR decides how scanned pages are read.
         addAction(label("Read aloud", "পড়ে শোনান"),
             { startReadAloud() }, { openVoiceSettings() })
         val pageJumpRow = LinearLayout(this).apply {
@@ -2543,7 +2496,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         image.isClickable = true
         image.setOnClickListener { showReaderOverlays() }
-        // Selecting text needs a deliberate 4-second hold, so ordinary taps and scrolling never trigger it.
+
         var longFired = false
         val longPress = Runnable {
             longFired = true
@@ -2648,7 +2601,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (generation != readerGeneration || currentBook?.uri != book.uri || showingLibrary) return@post
                     clearBusy()
                     if (extracted.isBlank()) {
-                        // A scanned page: read it with OCR so its text can be copied too.
+
                         toast("No selectable text on this page. Scanning it to read the text…")
                         scanPageForSelection(pageIndex)
                     } else {
@@ -2668,7 +2621,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** OCR text for one page, from the memory or disk cache when it is there. Runs off the main thread. */
     private fun ocrPageText(uri: Uri, pageIndex: Int, language: String): String {
         val cacheKey = ocrCacheKey(uri, pageIndex, language)
         ocrTextCache[cacheKey]?.takeIf { it.isNotBlank() }?.let { return it }
@@ -2685,7 +2637,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return text
     }
 
-    /** Scans a page with OCR and opens the select-and-copy dialog with what it found. */
     private fun scanPageForSelection(pageIndex: Int) {
         val book = currentBook ?: return
         if (pageIndex !in 0 until pageCount) return
@@ -2823,15 +2774,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         toast("Book cover updated to page ${currentPage + 1}.")
     }
 
-    private fun readCurrentPage() {
-        startReadAloud()
-    }
-
-    /**
-     * The single Read aloud entry point. The engine chosen in Settings → OCR decides the path:
-     * Kontho OCR when it is downloaded; the phone default (text already in the PDF) otherwise.
-     * Offline without Kontho OCR the phone default is used; online, the download is offered.
-     */
     private fun startReadAloud() {
         if (pageCount <= 0 || currentBook == null) {
             toast("Open a PDF first.")
@@ -2861,7 +2803,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return "$mb MB"
     }
 
-    /** Asks (once per tap) whether to download Kontho OCR; [onSkip] runs when the person says no. */
     private fun offerBetterOcrDownload(onSkip: () -> Unit) {
         val bn = isBanglaUi()
         val size = ocrDownloadSizeText()
@@ -2905,7 +2846,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** The phone default found no text on a scanned page: use Kontho OCR if it is there, else offer it. */
     private fun handleScannedPageWithoutOcr(pageIndex: Int) {
         val languages = OcrEngines.languages(this)
         val stay = {
@@ -3048,7 +2988,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ocrTextCache[cacheKey] = recognizedText
                 }
             } catch (_: Exception) {
-                // A prefetch failure is non-fatal; the page will be scanned on demand.
+
             } finally {
                 queuedOcrPages.remove(cacheKey)
             }
@@ -3085,10 +3025,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ocrTextCache.keys.filter { it.contains(uri.toString()) }.forEach { ocrTextCache.remove(it) }
     }
 
-    /**
-     * Bengali, English and Arabic OCR models download once on first OCR use.
-     * The page scan itself runs locally with Tesseract and is cached for later reading.
-     */
     private fun recognizePdfPage(
         uri: Uri,
         pageIndex: Int,
@@ -3098,8 +3034,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val dataRoot = ensureOcrModels(language)
         val dimensions = pageDimensions.getOrNull(pageIndex)
             ?: throw IOException("Page dimensions are not ready.")
-        // This scanned book is around 360 x 580 PDF points; these limits
-        // render close to 300 DPI without allocating an oversized OCR bitmap.
+
         val maxWidth = 1600
         val maxHeight = 2500
         val scale = minOf(
@@ -3122,16 +3057,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     throw IOException("Tesseract could not initialize the selected text scan language.")
                 }
 
-                // These scanned book pages are usually single-column but can
-                // include separate headings, body text, and page numbers. AUTO
-                // lets Tesseract detect those regions instead of assuming one block.
                 tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
                 tess.setImage(bitmap)
                 var recognized = tess.getUTF8Text().orEmpty().trim()
 
-                // Title pages and sparse scans can confuse full-page layout
-                // analysis. Retry only when the first pass returns very little
-                // readable text, then keep the result with more letters/digits.
                 if (countOcrCharacters(recognized) < 24) {
                     tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
                     tess.setImage(bitmap)
@@ -3217,8 +3146,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             return
         }
-        // Better voices (MMS offline, Azure online) are used for Bangla text when the person chose
-        // one and it is set up. Anything else falls back to Android's own speech engine below.
+
         val chosenEngine = VoiceEngines.selected(this)
         if (chosenEngine != VoiceEngines.SYSTEM && VoiceEngines.hasBangla(narrationText)) {
             if (VoiceEngines.isReady(this, chosenEngine)) {
@@ -3345,7 +3273,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** Read the current page with the chosen MMS/Azure voice. Mirrors the system-voice path above. */
     private fun startNeuralNarration(narrationText: String, pageIndex: Int, mode: String) {
         val segments = splitNarrationText(narrationText)
         if (segments.isEmpty()) {
@@ -3396,9 +3323,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
 
             override fun onError(message: String) {
-                // A voice can fail part-way through a page: no signal, the free Azure quota used up,
-                // not enough memory for the offline model. Carry on with the device voice from the
-                // same paragraph instead of going silent.
+
                 if (ttsReady && tts != null && narrationSegments.isNotEmpty()) {
                     noticeDeviceVoiceFallback("${message.trimEnd('.', ' ')}. Using the device voice instead.")
                     neuralActive = false
@@ -3422,7 +3347,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         toast(message)
     }
 
-    /** The last paragraph of the page has been spoken: move on to the next page or stop. */
     private fun handleNarrationFinished() {
         val nextPage = narrationPageIndex + 1
         val continueToNext = lastNarrationMode == "ocr" &&
@@ -3482,7 +3406,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (!isNarrating) return
         narrationPaused = true
         isNarrating = false
-        // Android TTS has no universal pause API; resume repeats the current paragraph.
+
         tts?.stop()
         VoiceRuntime.stopAll()
         showReaderOverlays()
@@ -3718,9 +3642,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
-            // Some document providers do not offer persistable permission.
+
         } catch (_: IllegalArgumentException) {
-            // Use access granted for the current session when persistence is unavailable.
+
         }
     }
 
@@ -3761,7 +3685,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun aliasKey(uri: Uri) = "book_alias_${uri.toString().hashCode()}"
 
-    /** The name the person gave a book inside Kontho, when Android would not let us rename the file itself. */
     private fun withAlias(book: Book): Book {
         val alias = preferences.getString(aliasKey(book.uri), null)
         return if (alias.isNullOrBlank()) book else book.copy(name = alias)
@@ -3769,7 +3692,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun libraryCacheFile() = File(filesDir, "library_cache.json")
 
-    /** Size of a book however it is addressed (file path, media entry or folder grant); 0 if unknown. */
     private fun fileSize(uri: Uri): Long = try {
         if (uri.scheme == "file") {
             java.io.File(uri.path.orEmpty()).length()
@@ -3803,7 +3725,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         emptyList()
     }
 
-    /** Renames a book. Only the name can be edited: the extension (.pdf, .epub…) is fixed so the file keeps working. */
     private fun renameBook(book: Book) {
         val bn = isBanglaUi()
         val dot = book.name.lastIndexOf('.')
@@ -3856,7 +3777,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     rememberRecentBook(Book(renamed, newName))
                     refreshLibrary()
                 } else {
-                    // Android did not give Kontho permission to change this file, so keep the name inside Kontho.
+
                     preferences.edit().putString(aliasKey(book.uri), newName).apply()
                     toast(
                         if (bn) "Android ফাইলটির নাম বদলাতে দেয়নি, তাই নতুন নামটি শুধু কণ্ঠের ভেতরে সংরক্ষিত হলো।"
@@ -3895,7 +3816,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (column >= 0) result = cursor.getString(column)
             }
         } catch (_: Exception) {
-            // Fall back to the URI's final segment below.
+
         } finally {
             cursor?.close()
         }
@@ -3907,11 +3828,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun coverPageKey(uri: Uri) = "cover_page_${uri.toString().hashCode()}"
     private fun recentNameKey(uri: Uri) = "recent_name_${uri.toString().hashCode()}"
 
-    /**
-     * Older Android versions cannot pass a password to PdfRenderer. Decrypt to
-     * an app-private temporary file for rendering, without changing the source.
-     * The file is removed as soon as the active renderer closes.
-     */
     private fun createDecryptedPdfCache(uri: Uri, password: String): File {
         val decrypted = File.createTempFile("kontho-unlocked-", ".pdf", cacheDir)
         try {
@@ -3933,10 +3849,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** Android has not let Kontho read this file. Say so plainly and offer ways to grant access. */
     private fun showPermissionHelp(book: Book, allowStoragePrompt: Boolean = true) {
         if (isFinishing || isDestroyed) return
-        // Very old apps hand over a plain file path; Android 10 and older need the storage permission for it.
+
         if (allowStoragePrompt && book.uri.scheme == "file" && Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -3944,7 +3859,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             requestStoragePermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
             return
         }
-        // Leave the empty reader and drop the dead entry so it cannot show up again as a blank book.
+
         showLibrary()
         forgetRecentBook(book.uri)
         refreshLibrary(fullScan = false)
@@ -4024,15 +3939,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             try { file.delete() } catch (_: Exception) { }
         }
         decryptedPdfCacheFile = null
-    }
-
-    private fun actionButton(label: String, action: () -> Unit): Button {
-        return Button(this).apply {
-            text = label
-            isAllCaps = false
-            textSize = 13f
-            setOnClickListener { action() }
-        }
     }
 
     private fun toast(message: String) {
@@ -4127,7 +4033,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 leaveCurrentPdf()
             }
         } else if (folderMode() != "all" && folderPath.isNotEmpty()) {
-            // Inside a folder: Back goes up one level before it leaves the app.
+
             folderPath = if (folderMode() == "tree") folderPath.dropLast(1) else emptyList()
             renderBookGrid()
         } else {
@@ -4135,16 +4041,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun String.removeSuffixIgnoreCase(suffix: String): String {
-        return if (endsWith(suffix, ignoreCase = true)) dropLast(suffix.length) else this
-    }
-
     companion object {
         private const val MAX_PDF_BYTES = 250L * 1024L * 1024L
         private const val MAX_PDF_PAGES = 2_000
         private const val MAX_PAGE_DIMENSION_POINTS = 14_400
         private const val MAX_PAGE_ASPECT_RATIO = 20f
-        private const val KEY_BOOK_FOLDER = "book_folder_uri"
         private const val KEY_RECENT_BOOKS = "recent_books"
         private const val READER_OVERLAY_HIDE_MS = 4_000L
         private const val KEY_LIBRARY_SCANNED = "library_scanned_once"

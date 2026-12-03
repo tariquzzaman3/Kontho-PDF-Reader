@@ -11,7 +11,6 @@ import android.provider.MediaStore
 import android.widget.Toast
 import java.io.IOException
 
-/** Share and save-to-Downloads for EPUB and comic files (the PDF reader has its own copies). */
 object BookSharing {
     fun mimeFor(name: String): String = when (BookFormats.extensionOf(name)) {
         "epub" -> "application/epub+zip"
@@ -36,7 +35,6 @@ object BookSharing {
         }
     }
 
-    /** Copies the book into the phone's Downloads folder (Android 10 and newer). */
     fun download(activity: Activity, uri: Uri, name: String) {
         val bn = Ui.isBangla(activity)
         BookFolders.downloadFolder(activity)?.let { saveToFolder(activity, it, uri, name); return }
@@ -78,7 +76,6 @@ object BookSharing {
         }, "kontho-download").apply { isDaemon = true }.start()
     }
 
-    /** Copies the book into the folder the person chose for downloads (works on every Android version). */
     private fun saveToFolder(activity: Activity, folder: Uri, source: Uri, name: String) {
         val bn = Ui.isBangla(activity)
         toast(activity, if (bn) "সংরক্ষণ হচ্ছে…" else "Saving…")
@@ -95,7 +92,7 @@ object BookSharing {
                 while (tree.findFile(finalName) != null) {
                     finalName = base + " (" + n++ + ")" + if (ext.isEmpty()) "" else ".$ext"
                 }
-                // Create with a generic type so the provider keeps the extension we give it.
+
                 created = tree.createFile("application/octet-stream", finalName)
                     ?: throw IOException("Could not create the file.")
                 activity.contentResolver.openInputStream(source).use { input ->

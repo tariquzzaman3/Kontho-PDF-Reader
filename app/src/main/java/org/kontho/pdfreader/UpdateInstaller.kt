@@ -7,28 +7,20 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.documentfile.provider.DocumentFile
-import java.io.File
 
-/**
- * Finds an update that the browser has already saved to the Downloads folder and hands it to
- * Android's installer, so the person does not have to open a file manager.
- */
 object UpdateInstaller {
     data class Found(val version: String, val uri: Uri)
 
     private val NAME = Regex("^Kontho-PDF-Reader-v?(\\d+(?:\\.\\d+)*)(?:\\s*\\(\\d+\\))?\\.apk$", RegexOption.IGNORE_CASE)
 
-    /** The version in a downloaded update's file name, or null if it is not one. */
     fun versionOf(fileName: String): String? = NAME.find(fileName.trim())?.groupValues?.get(1)
 
-    /** Of these file names, the newest one that is newer than the installed version. */
     fun newest(names: List<String>, installed: String): String? =
         names.mapNotNull { name -> versionOf(name)?.let { name to it } }
             .filter { GithubReleaseChecker.isNewer(it.second, installed) }
             .reduceOrNull { best, next -> if (GithubReleaseChecker.isNewer(next.second, best.second)) next else best }
             ?.first
 
-    /** Runs file I/O: call off the main thread. */
     fun findDownloaded(context: Context, installed: String): Found? {
         val candidates = ArrayList<Pair<String, Uri>>()
         try {
@@ -55,7 +47,6 @@ object UpdateInstaller {
     fun canInstall(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
-    /** Opens Android's "allow installs from this app" page. */
     fun requestPermission(context: Context) {
         try {
             context.startActivity(

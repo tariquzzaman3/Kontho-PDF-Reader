@@ -14,13 +14,11 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
-/** The pages of a comic book, in reading order. */
 interface ComicSource : Closeable {
     val pageCount: Int
     fun open(index: Int): InputStream
 }
 
-/** Opens CBZ (ZIP) and CBR (RAR) comics. A ".cbr" that is really a ZIP, or the reverse, still works. */
 object ComicArchive {
     fun open(context: Context, uri: Uri, name: String, progress: (Int) -> Unit): ComicSource {
         val extension = BookFormats.extensionOf(name).ifEmpty { "cbz" }
@@ -50,7 +48,7 @@ object ComicArchive {
     fun openZip(file: File): ZipFile = try {
         ZipFile(file)
     } catch (error: Exception) {
-        // Some comics use file names in an older encoding. Reading them as Latin-1 never fails.
+
         if (Build.VERSION.SDK_INT >= 24) ZipFile(file, Charsets.ISO_8859_1) else throw error
     }
 
@@ -63,7 +61,7 @@ object ComicArchive {
             try {
                 Archive(rar).use { archive ->
                     val headers = archive.fileHeaders.filter { !it.isDirectory && BookFormats.isImageEntry(it.fileName) }
-                    // Extract in the archive's own order (solid archives need that), then sort by name.
+
                     val extracted = ArrayList<Pair<String, String>>()
                     headers.forEachIndexed { index, header ->
                         val fileName = "%06d".format(index)

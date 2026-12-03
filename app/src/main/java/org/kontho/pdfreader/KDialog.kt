@@ -17,10 +17,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/**
- * Kontho's own pop-up, drawn with the app palette (rounded card, accent buttons) instead of the
- * phone's default alert box. The builder methods mirror AlertDialog.Builder, so it is a drop-in.
- */
 class KDialog(private val context: Context) {
     private val palette = Ui.palette(context)
     private var title: CharSequence? = null
@@ -145,7 +141,7 @@ class KDialog(private val context: Context) {
             setGravity(Gravity.CENTER)
             attributes = attributes.apply { dimAmount = 0.5f }
             addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            // Never taller than the screen: the body scrolls inside the card.
+
             decorView.setPadding(0, dp(24), 0, dp(24))
         }
         return dialog

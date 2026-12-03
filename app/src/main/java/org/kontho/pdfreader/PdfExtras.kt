@@ -14,11 +14,9 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOut
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode
 import com.tom_roush.pdfbox.text.PDFTextStripperByArea
 
-/** What a PDF already contains besides its pages: its contents list and the comments saved in it. */
 object PdfExtras {
     class Entry(val title: String, val page: Int, val depth: Int)
 
-    /** One comment (for example from Word's "save as PDF with comments"). [page] counts from 0. */
     class Comment(val page: Int, val author: String, val text: String, val quote: String)
 
     private val markupWithText = setOf("Highlight", "Underline", "StrikeOut", "Squiggly")
@@ -95,7 +93,6 @@ object PdfExtras {
             result
         }
 
-    /** Loads the contents list off the main thread, then calls [done] on it. */
     fun loadOutline(activity: ComponentActivity, uri: Uri, password: String?, done: (List<Entry>?) -> Unit) {
         Thread({
             val value = try { outline(activity, uri, password) } catch (_: Throwable) { null }

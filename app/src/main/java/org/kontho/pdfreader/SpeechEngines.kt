@@ -16,17 +16,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Something that can read a list of paragraphs aloud. The reader asks for "speak from paragraph N";
- * the engine reports which paragraph it has reached, when it is finished, or when it failed.
- * All callbacks arrive on the main thread, and stale ones from a stopped run are never delivered.
- */
 interface SegmentSpeaker {
     interface Callback {
         fun onSegmentStarted(index: Int)
         fun onFinished()
         fun onError(message: String)
-        /** Another app took the audio (call, alarm, other player). The reader should pause. */
+
         fun onInterrupted()
     }
 
@@ -35,7 +30,6 @@ interface SegmentSpeaker {
     fun shutdown()
 }
 
-/** Which voice is selected, and whether it is ready to use. */
 object VoiceEngines {
     const val SYSTEM = "system"
     const val MMS = "mms"
@@ -65,18 +59,15 @@ object VoiceEngines {
         else -> t(context, "Device voice", "ডিভাইসের কণ্ঠ")
     }
 
-    /** Is this engine set up well enough to speak right now? System voice is always "ready". */
     fun isReady(context: Context, engine: String): Boolean = when (engine) {
         MMS -> MmsInstaller.isInstalled(context)
         AZURE -> AzureConfig.isConfigured(context)
         else -> true
     }
 
-    /** Pick "ready" voice text in the app's language. */
     fun t(context: Context, en: String, bn: String): String = if (Ui.isBangla(context)) bn else en
 }
 
-/** Keeps one live copy of each heavy engine so settings screens and the reader share the model. */
 object VoiceRuntime {
     private var mms: MmsSpeaker? = null
     private var azure: AzureSpeaker? = null
@@ -84,7 +75,7 @@ object VoiceRuntime {
     @Synchronized
     fun speaker(context: Context, engine: String): SegmentSpeaker? {
         val app = context.applicationContext
-        // Every reading starts here, so the person's saved corrections are always up to date.
+
         PronunciationCorrections.install(app)
         return when (engine) {
             VoiceEngines.MMS -> mms ?: MmsSpeaker(app).also { mms = it }
@@ -108,12 +99,6 @@ object VoiceRuntime {
     }
 }
 
-/**
- * Shared playback pipeline for engines that produce raw audio (offline MMS, Azure).
- *
- * One thread synthesises the next piece while another plays the current one, so there is no gap
- * between sentences. Pauses from punctuation are written as silence.
- */
 abstract class PipelinedSpeaker(context: Context) : SegmentSpeaker {
     protected val appContext: Context = context.applicationContext
 
@@ -135,16 +120,12 @@ abstract class PipelinedSpeaker(context: Context) : SegmentSpeaker {
         }
     }
 
-    /** Load models etc. Runs on the generator thread. Returns the sample rate of the audio. */
     protected abstract fun load(): Int
 
-    /** Split one paragraph into pieces to synthesise. Runs on the generator thread. */
     protected abstract fun chunksFor(paragraph: String): List<SpeechChunk>
 
-    /** Turn one piece of text into 16-bit mono PCM. Runs on the generator thread. */
     protected abstract fun synthesize(text: String, rate: Float): ShortArray
 
-    /** Release native resources. Runs on the generator thread, after any synthesis in progress. */
     protected abstract fun unload()
 
     private class Item(
@@ -277,7 +258,7 @@ abstract class PipelinedSpeaker(context: Context) : SegmentSpeaker {
         val minBuffer = AudioTrack.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
-        val buffer = maxOf(minBuffer, sampleRate * 2) // about one second of audio
+        val buffer = maxOf(minBuffer, sampleRate * 2)
         return AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -322,7 +303,7 @@ abstract class PipelinedSpeaker(context: Context) : SegmentSpeaker {
     private fun drain(out: AudioTrack?, frames: Long, sampleRate: Int, run: Int) {
         if (out == null || sampleRate <= 0) return
         try {
-            out.stop() // in stream mode this plays what is already queued, then stops
+            out.stop()
         } catch (_: IllegalStateException) {
             return
         }
@@ -368,7 +349,7 @@ abstract class PipelinedSpeaker(context: Context) : SegmentSpeaker {
                 )
             }
         } catch (_: Throwable) {
-            // Playback still works without focus handling.
+
         }
     }
 

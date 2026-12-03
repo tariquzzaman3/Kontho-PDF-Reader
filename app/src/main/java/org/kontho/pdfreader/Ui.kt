@@ -22,12 +22,8 @@ import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/**
- * One calm green-and-paper palette for the whole app, in a light and a dark flavour.
- * Everything that draws UI asks for the palette here instead of hard-coding colours.
- */
 class Palette(val dark: Boolean, accentKey: String = ACCENT_GREEN) {
-    /** Light-theme colour family (the dark theme always uses the green one). */
+
     private val family: AccentFamily = if (dark) ACCENTS.first() else (ACCENTS.firstOrNull { it.key == accentKey } ?: ACCENTS.first())
 
     val background: Int = if (dark) 0xFF0F1614.toInt() else family.background
@@ -56,7 +52,6 @@ class Palette(val dark: Boolean, accentKey: String = ACCENT_GREEN) {
     companion object {
         const val ACCENT_GREEN = "green"
 
-        /** Colours offered for the light theme. The first one is the default. */
         val ACCENTS: List<AccentFamily> = listOf(
             AccentFamily("green", "Green", "সবুজ", 0xFF126854.toInt(), 0xFFDCEEE7.toInt(), 0xFFF5F8F6.toInt(), 0xFFE9F0EC.toInt(), 0xFFE0E8E4.toInt()),
             AccentFamily("blue", "Blue", "নীল", 0xFF1A5FB4.toInt(), 0xFFDCE8F7.toInt(), 0xFFF4F7FB.toInt(), 0xFFE8EEF6.toInt(), 0xFFDEE6F0.toInt()),
@@ -107,7 +102,6 @@ object Ui {
         if (strokePx > 0) setStroke(strokePx, strokeColor)
     }
 
-    /** A rounded surface with a touch ripple that respects the corner radius. */
     fun rippleShape(
         color: Int,
         radiusPx: Float,
@@ -120,7 +114,6 @@ object Ui {
         return RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
     }
 
-    /** Clip a view (for example a book cover) to rounded corners. */
     fun roundCorners(view: View, radiusPx: Float) {
         view.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
@@ -130,7 +123,6 @@ object Ui {
         view.clipToOutline = true
     }
 
-    /** Gentle press feedback: the view shrinks slightly while it is held down. */
     fun pressable(view: View, scale: Float = 0.97f) {
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
@@ -142,7 +134,6 @@ object Ui {
         }
     }
 
-    /** Fade and slide a view in. Used for the staggered entrance of cards. */
     fun revealIn(view: View, delayMs: Long, distancePx: Float) {
         view.alpha = 0f
         view.translationY = distancePx
@@ -187,7 +178,6 @@ object Ui {
             layoutParams = ViewGroup.LayoutParams(dp(context, sizeDp), dp(context, sizeDp))
         }
 
-    /** Round icon button used in headers (settings, back). */
     fun iconButton(
         context: Context,
         palette: Palette,
@@ -208,7 +198,6 @@ object Ui {
         pressable(this, 0.92f)
     }
 
-    /** Solid accent button with rounded corners. */
     fun primaryButton(context: Context, palette: Palette, label: String, onClick: () -> Unit): TextView =
         TextView(context).apply {
             text = label
@@ -224,7 +213,6 @@ object Ui {
             pressable(this)
         }
 
-    /** Quiet outlined button for secondary actions. */
     fun secondaryButton(context: Context, palette: Palette, label: String, onClick: () -> Unit): TextView =
         TextView(context).apply {
             text = label

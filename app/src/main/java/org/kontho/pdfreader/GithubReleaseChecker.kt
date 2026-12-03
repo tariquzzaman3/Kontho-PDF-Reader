@@ -22,10 +22,6 @@ data class UpdateCheckResult(
         get() = latestVersion?.let { GithubReleaseChecker.isNewer(it, installedVersion) } == true
 }
 
-/**
- * Checks GitHub's public latest-stable-release endpoint only. It never uploads
- * PDFs, OCR text, device identifiers, or other library contents.
- */
 object GithubReleaseChecker {
     const val RELEASES_URL = "https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases"
     private const val LATEST_PAGE = "https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases/latest"
@@ -44,8 +40,7 @@ object GithubReleaseChecker {
             val result = try {
                 fetchFromApi(installed)
             } catch (apiError: Exception) {
-                // The API allows only about 60 anonymous requests an hour per network address, which shared
-                // mobile data easily uses up. The public release page has no such limit, so try that next.
+
                 try {
                     fetchFromReleasePage(installed)
                 } catch (_: Exception) {
@@ -143,7 +138,6 @@ object GithubReleaseChecker {
         }
     }
 
-    /** Reads the newest tag from github.com's "releases/latest" redirect; no API, so no API rate limit. */
     private fun fetchFromReleasePage(installed: String): UpdateCheckResult {
         val connection = (URL(LATEST_PAGE).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
@@ -171,7 +165,6 @@ object GithubReleaseChecker {
         }
     }
 
-    /** The release notes file in the repo; optional, so any failure just means no notes are shown. */
     private fun fetchNotes(version: String): String? = try {
         val url = "https://raw.githubusercontent.com/tariquzzaman3/Kontho-PDF-Reader/main/docs/RELEASE_NOTES_$version.md"
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -191,7 +184,6 @@ object GithubReleaseChecker {
         null
     }
 
-    /** "…/releases/tag/v0.7.3" (absolute or relative) → "v0.7.3"; anything unexpected → null. */
     fun tagFromLocation(location: String?): String? {
         val tag = Regex("/releases/tag/([^/?#]+)").find(location.orEmpty())?.groupValues?.get(1) ?: return null
         return tag.takeIf { Regex("^v?\\d+(\\.\\d+)*$").matches(it) }

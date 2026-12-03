@@ -18,15 +18,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 
-/**
- * Downloads and manages the optional offline Bangla voice (Meta MMS-TTS, Bengali, run through
- * sherpa-onnx). The voice is not part of the APK: the person chooses to download it, and can
- * delete it again. Licence of the voice: CC BY-NC 4.0 (non-commercial use only).
- */
 object MmsInstaller {
     const val PACK_URL = "https://huggingface.co/datasets/Mr66/itantra-packs/resolve/main/bn-tts.itpack"
 
-    /** SHA-256 of the pack. Null until it is pinned; the downloaded hash is shown in Voice settings. */
     val PACK_SHA256: String? = null
 
     const val APPROX_PACK_BYTES = 114L * 1024L * 1024L
@@ -188,7 +182,6 @@ object MmsInstaller {
         publish(State.Idle)
     }
 
-    /** Pull model.onnx and tokens.txt out of the pack. Entry names are never used as paths. */
     private fun extract(pack: File, context: Context) {
         val dir = voiceDir(context)
         dir.mkdirs()
@@ -231,7 +224,6 @@ object MmsInstaller {
     }
 }
 
-/** Offline Bangla neural voice: MMS-TTS (VITS) executed by sherpa-onnx on the phone's CPU. */
 class MmsSpeaker(context: Context) : PipelinedSpeaker(context) {
     private var tts: OfflineTts? = null
     private var symbols: Set<String> = emptySet()

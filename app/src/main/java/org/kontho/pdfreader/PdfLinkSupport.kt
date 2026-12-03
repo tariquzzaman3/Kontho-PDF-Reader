@@ -22,10 +22,7 @@ internal data class PdfLinkSnapshot(
 )
 
 internal object PdfLinkSupport {
-    /**
-     * Read only external web-link annotations from a PDF. Comment/note
-     * annotations are intentionally not loaded or exposed by the reader.
-     */
+
     fun read(resolver: ContentResolver, uri: Uri, password: String? = null): PdfLinkSnapshot {
         val links = mutableMapOf<Int, MutableList<PdfLinkRegion>>()
         val input = resolver.openInputStream(uri)

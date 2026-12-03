@@ -14,7 +14,6 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
-/** A simple scrolling settings page in the app's own style: back button, title and sections. */
 abstract class PageActivity : ComponentActivity() {
     protected lateinit var palette: Palette
     protected lateinit var body: LinearLayout

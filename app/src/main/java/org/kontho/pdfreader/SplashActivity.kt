@@ -17,10 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 
-/**
- * Short branded welcome: logo, name and the slogan, then straight into the library.
- * PDFs opened from other apps go directly to MainActivity and never see this screen.
- */
 class SplashActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var launched = false
@@ -94,7 +90,6 @@ class SplashActivity : ComponentActivity() {
         ))
         setContentView(root)
 
-        // Entrance: the logo pops in, then each line rises into place.
         logo.alpha = 0f
         logo.scaleX = 0.8f
         logo.scaleY = 0.8f

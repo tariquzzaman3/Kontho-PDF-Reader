@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.kontho.pdfreader
 
-/** Turns a chapter's HTML into plain paragraphs for reading aloud. Pure text work, no Android needed. */
 object EpubText {
     private val dropBlocks = Regex("<(script|style|head|svg|nav)\\b[^>]*>.*?</\\1\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val comments = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
@@ -24,7 +23,6 @@ object EpubText {
         return result
     }
 
-    /** Splits a long paragraph after sentence endings so each piece is short enough to speak smoothly. */
     fun split(text: String, maxLength: Int): List<String> {
         if (text.length <= maxLength) return listOf(text)
         val pieces = ArrayList<String>()
