@@ -198,6 +198,39 @@ object DocConverter {
         return m.groupValues[1].toInt().coerceAtMost(6)
     }
 
+    private val paragraphEnd = Regex("</(?:\\w+:)?p>")
+    private val textRun = Regex("<(?:\\w+:)?t(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?t>", RegexOption.DOT_MATCHES_ALL)
+    private val entity = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);")
+
+    internal fun plainParagraphs(xml: ByteArray): List<String> =
+        paragraphEnd.split(String(xml, Charsets.UTF_8)).mapNotNull { part ->
+            val text = textRun.findAll(part).joinToString("") { unescapeEntities(it.groupValues[1]) }.trim()
+            text.ifEmpty { null }
+        }
+
+    internal fun unescapeEntities(text: String): String = entity.replace(text) {
+        when (val name = it.groupValues[1]) {
+            "amp" -> "&"
+            "lt" -> "<"
+            "gt" -> ">"
+            "quot" -> "\""
+            "apos" -> "'"
+            else -> {
+                val code = if (name.startsWith("#x")) name.substring(2).toIntOrNull(16) else name.substring(1).toIntOrNull()
+                code?.let { c -> String(Character.toChars(c)) } ?: it.value
+            }
+        }
+    }
+
+    private fun localTag(name: String?): String = name.orEmpty().substringAfter(':')
+
+    private fun attr(parser: XmlPullParser, local: String): String? {
+        for (i in 0 until parser.attributeCount) {
+            if (parser.getAttributeName(i).substringAfter(':') == local) return parser.getAttributeValue(i)
+        }
+        return null
+    }
+
     private fun xmlParser(bytes: ByteArray): XmlPullParser =
         Xml.newPullParser().apply { setInput(bytes.inputStream(), null) }
 
@@ -215,9 +248,9 @@ object DocConverter {
                 var id: String? = null
                 var ev = p.eventType
                 while (ev != XmlPullParser.END_DOCUMENT) {
-                    if (ev == XmlPullParser.START_TAG) when (p.name) {
-                        "w:style" -> id = p.getAttributeValue(null, "w:styleId")
-                        "w:name" -> id?.let { styleNames[it] = p.getAttributeValue(null, "w:val").orEmpty() }
+                    if (ev == XmlPullParser.START_TAG) when (localTag(p.name)) {
+                        "style" -> id = attr(p, "styleId")
+                        "name" -> id?.let { styleNames[it] = attr(p, "val").orEmpty() }
                     }
                     ev = p.next()
                 }
@@ -293,24 +326,24 @@ object DocConverter {
             try {
             while (ev != XmlPullParser.END_DOCUMENT) {
                 when (ev) {
-                    XmlPullParser.START_TAG -> when (parser.name) {
-                        "w:tbl" -> { tableDepth++; chapterHtml.append("<table border=\"1\" style=\"border-collapse:collapse\">") }
-                        "w:tr" -> chapterHtml.append("<tr>")
-                        "w:tc" -> chapterHtml.append("<td>")
-                        "w:p" -> { inParagraph = true; runs.setLength(0); textPlain = StringBuilder(); styleId = null; inList = false }
-                        "w:pStyle" -> if (inParagraph) styleId = parser.getAttributeValue(null, "w:val")
-                        "w:numPr" -> if (inParagraph) inList = true
-                        "w:r" -> { bold = false; italic = false; underline = false; runOpen = true }
-                        "w:rPr" -> inRunProps = true
-                        "w:b" -> if (inRunProps) bold = parser.getAttributeValue(null, "w:val") !in setOf("0", "false")
-                        "w:i" -> if (inRunProps) italic = parser.getAttributeValue(null, "w:val") !in setOf("0", "false")
-                        "w:u" -> if (inRunProps) underline = parser.getAttributeValue(null, "w:val") != "none"
-                        "w:t" -> inText = true
-                        "w:instrText" -> inField = true
-                        "w:tab" -> if (inParagraph && runOpen && !inRunProps) { runs.append("&#160;&#160;&#160;&#160;"); textPlain.append("    ") }
-                        "w:br", "w:cr" -> if (inParagraph && parser.getAttributeValue(null, "w:type") != "page") runs.append("<br/>")
-                        "a:blip" -> if (inParagraph) addImage(parser.getAttributeValue(null, "r:embed"), runs)
-                        "v:imagedata" -> if (inParagraph) addImage(parser.getAttributeValue(null, "r:id"), runs)
+                    XmlPullParser.START_TAG -> when (localTag(parser.name)) {
+                        "tbl" -> { tableDepth++; chapterHtml.append("<table border=\"1\" style=\"border-collapse:collapse\">") }
+                        "tr" -> chapterHtml.append("<tr>")
+                        "tc" -> chapterHtml.append("<td>")
+                        "p" -> { inParagraph = true; runs.setLength(0); textPlain = StringBuilder(); styleId = null; inList = false }
+                        "pStyle" -> if (inParagraph) styleId = attr(parser, "val")
+                        "numPr" -> if (inParagraph) inList = true
+                        "r" -> { bold = false; italic = false; underline = false; runOpen = true }
+                        "rPr" -> inRunProps = true
+                        "b" -> if (inRunProps) bold = attr(parser, "val") !in setOf("0", "false")
+                        "i" -> if (inRunProps) italic = attr(parser, "val") !in setOf("0", "false")
+                        "u" -> if (inRunProps) underline = attr(parser, "val") != "none"
+                        "t" -> inText = true
+                        "instrText" -> inField = true
+                        "tab" -> if (inParagraph && runOpen && !inRunProps) { runs.append("&#160;&#160;&#160;&#160;"); textPlain.append("    ") }
+                        "br", "cr" -> if (inParagraph && attr(parser, "type") != "page") runs.append("<br/>")
+                        "blip" -> if (inParagraph) addImage(attr(parser, "embed"), runs)
+                        "imagedata" -> if (inParagraph) addImage(attr(parser, "id"), runs)
                     }
                     XmlPullParser.TEXT -> if (inText && inParagraph && !inField) {
                         val raw = parser.text.orEmpty()
@@ -321,15 +354,15 @@ object DocConverter {
                         runs.append(piece)
                         textPlain.append(raw)
                     }
-                    XmlPullParser.END_TAG -> when (parser.name) {
-                        "w:t" -> inText = false
-                        "w:instrText" -> inField = false
-                        "w:rPr" -> inRunProps = false
-                        "w:r" -> runOpen = false
-                        "w:tc" -> chapterHtml.append("</td>")
-                        "w:tr" -> chapterHtml.append("</tr>")
-                        "w:tbl" -> { tableDepth = (tableDepth - 1).coerceAtLeast(0); chapterHtml.append("</table>") }
-                        "w:p" -> {
+                    XmlPullParser.END_TAG -> when (localTag(parser.name)) {
+                        "t" -> inText = false
+                        "instrText" -> inField = false
+                        "rPr" -> inRunProps = false
+                        "r" -> runOpen = false
+                        "tc" -> chapterHtml.append("</td>")
+                        "tr" -> chapterHtml.append("</tr>")
+                        "tbl" -> { tableDepth = (tableDepth - 1).coerceAtLeast(0); chapterHtml.append("</table>") }
+                        "p" -> {
                             inParagraph = false
                             val content = runs.toString()
                             val plain = textPlain.toString().trim()
@@ -358,9 +391,12 @@ object DocConverter {
                 ev = parser.next()
             }
             } catch (_: org.xmlpull.v1.XmlPullParserException) {
-
             }
             closeChapter()
+            if (chapters.isEmpty()) {
+                plainParagraphs(documentBytes).forEach { chapterHtml.append("<p>").append(escape(it)).append("</p>") }
+                closeChapter()
+            }
             if (chapters.isEmpty()) throw IOException("This Word file has no text to show.")
 
             val named = if (chapters.size == 1 && headings.isEmpty()) listOf(Chapter(title, chapters[0].html)) else chapters

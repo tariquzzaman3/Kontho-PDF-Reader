@@ -56,3 +56,12 @@ class DocConverterTest {
         assertEquals(0, DocConverter.headingLevel(null))
     }
 }
+
+class DocxPlainTextTest {
+    @org.junit.Test fun readsTextWithAnyPrefix() {
+        val xml = "<w:document><w:body><w:p><w:r><w:t xml:space=\"preserve\">Hello &amp; </w:t></w:r><w:r><w:t>world</w:t></w:r></w:p><w:p></w:p><w:p><w:r><w:t>Second&#33;</w:t></w:r></w:p></w:body></w:document>"
+        org.junit.Assert.assertEquals(listOf("Hello & world", "Second!"), DocConverter.plainParagraphs(xml.toByteArray()))
+        val bare = "<document><body><p><r><t>Plain</t></r></p></body></document>"
+        org.junit.Assert.assertEquals(listOf("Plain"), DocConverter.plainParagraphs(bare.toByteArray()))
+    }
+}
