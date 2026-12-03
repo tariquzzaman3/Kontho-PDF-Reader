@@ -3,7 +3,6 @@ package org.kontho.pdfreader
 
 import androidx.activity.ComponentActivity
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -21,9 +20,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
-import java.io.File
 
 class SettingsActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("kontho_library", MODE_PRIVATE) }
@@ -60,10 +57,6 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Four short onboarding screens: language, appearance, library layout,
-     * and PDF folder. The regular Settings screen remains available afterward.
-     */
     private fun renderSetupStep() {
         val language = prefs.getString("app_language", "en") == "bn"
         val dark = when (prefs.getString("app_theme", "system")) {
@@ -298,7 +291,7 @@ class SettingsActivity : ComponentActivity() {
                 content.addView(folderCard, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(110)
                 ).apply { bottomMargin = dp(10) })
-                // The other way to find books: let Kontho scan the whole phone (optional).
+
                 val allFilesOn = AllFilesAccess.enabled(this)
                 val allFilesCard = choiceCard(
                     if (allFilesOn) "✓" else "🔍",
@@ -364,12 +357,12 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Summaries (voice, OCR) can change in their own screens.
+
         if (mainShown) render()
-        // In the first-run setup, show the result of the permission screen the person just came back from.
+
         else if (firstRun && !prefs.getBoolean("setup_done", false)) {
             if (AllFilesAccess.enabled(this)) {
-                // All files access was just given: setup is finished, go on to the library.
+
                 prefs.edit().putBoolean("setup_done", true).apply()
                 finish()
             } else {

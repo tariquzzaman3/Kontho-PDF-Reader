@@ -26,7 +26,7 @@ class ReaderLayoutTest {
     fun nudgeReordersInsideAZone() {
         val l = ReaderLayout.DEFAULT.nudge(ReaderAction.ROTATE, -1)
         assertEquals(ReaderAction.ROTATE, l.inZone(ReaderZone.BOTTOM).first())
-        assertEquals(l.serialize(), l.nudge(ReaderAction.ROTATE, -1).serialize()) // already first: unchanged
+        assertEquals(l.serialize(), l.nudge(ReaderAction.ROTATE, -1).serialize())
     }
 
     @Test
@@ -77,8 +77,8 @@ class PageTurnTest {
         assertEquals(-1, PageTurn.swipeStep(ScrollMode.LTR, 300f, 20f, 100f))
         assertEquals(1, PageTurn.swipeStep(ScrollMode.RTL, 300f, 20f, 100f))
         assertEquals(0, PageTurn.swipeStep(ScrollMode.VERTICAL, -300f, 0f, 100f))
-        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -300f, 400f, 100f)) // mostly vertical
-        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -50f, 0f, 100f)) // too short
+        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -300f, 400f, 100f))
+        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -50f, 0f, 100f))
     }
 }
 

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 
-/** Settings → Updates: check now, automatic checks on or off, and the latest changelog, all in one place. */
 class UpdatesActivity : PageActivity() {
     private lateinit var changelog: android.widget.TextView
     private var releaseUrl: String? = null
@@ -108,7 +107,7 @@ class UpdatesActivity : PageActivity() {
         }
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
-            // Hand the APK to the person's default browser, not to the app's private storage.
+
             val browser = packageManager.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
                 ?.activityInfo?.packageName
             if (!browser.isNullOrBlank() && browser != "android" && browser != packageName) intent.setPackage(browser)

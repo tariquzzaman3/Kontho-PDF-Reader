@@ -3,7 +3,6 @@ package org.kontho.pdfreader
 
 import android.content.Context
 
-/** Saves the person's pronunciation corrections on the phone and hands them to the text preparation. */
 object PronunciationCorrections {
     private const val KEY = "pronunciation_corrections"
 
@@ -19,12 +18,10 @@ object PronunciationCorrections {
         BanglaTextPrep.userCorrections = LinkedHashMap(entries)
     }
 
-    /** Loads the saved corrections into the text preparation. Cheap; called before reading starts. */
     fun install(context: Context) {
         BanglaTextPrep.userCorrections = load(context)
     }
 
-    /** Adds a correction, or replaces the one for the same word. */
     fun add(context: Context, rawWord: String, rawSpoken: String): Result {
         val word = CorrectionList.cleanWord(rawWord)
         val spoken = CorrectionList.cleanSpoken(rawSpoken)
@@ -45,10 +42,6 @@ object PronunciationCorrections {
         if (entries.remove(word) != null) save(context, entries)
     }
 
-    /**
-     * The saved corrections plus one that is not saved yet, for "Hear it". The result is not
-     * stored; call [install] afterwards to go back to what is saved.
-     */
     fun withPending(context: Context, rawWord: String, rawSpoken: String): Map<String, String>? {
         val word = CorrectionList.cleanWord(rawWord)
         val spoken = CorrectionList.cleanSpoken(rawSpoken)

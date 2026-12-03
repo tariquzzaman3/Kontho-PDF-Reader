@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.kontho.pdfreader
 
-/** How the library groups books by folder. Pure functions, so they can be tested without Android. */
 object LibraryFolders {
     const val INTERNAL = "Internal storage"
 
     fun volumeLabel(volume: String): String = if (volume == "primary") INTERNAL else "SD card ($volume)"
 
-    /**
-     * Folder segments for a document id such as `primary:Download/CamScanner/a.pdf`.
-     * [isFile] says whether the last part is a file name (dropped) or a folder (kept).
-     */
     fun segmentsFromDocId(docId: String, isFile: Boolean = true): List<String>? {
         val colon = docId.indexOf(':')
         if (colon <= 0) return null
@@ -19,13 +14,11 @@ object LibraryFolders {
         return listOf(volumeLabel(docId.substring(0, colon))) + folders
     }
 
-    /** Folder segments for a path such as `/storage/emulated/0/Download/a.pdf` or `/storage/1234-ABCD/Books/a.pdf`. */
     fun segmentsFromFilePath(path: String, isFile: Boolean = true): List<String>? {
         val docId = docIdFromPath(path) ?: return null
         return segmentsFromDocId(docId, isFile)
     }
 
-    /** `primary:Download/x` style id for a file path on shared storage, or null for other places. */
     fun docIdFromPath(path: String): String? {
         val primaryPrefixes = listOf("/storage/emulated/0", "/sdcard", "/storage/self/primary", "/mnt/sdcard")
         for (prefix in primaryPrefixes) {
@@ -42,13 +35,11 @@ object LibraryFolders {
         return null
     }
 
-    /** `primary:Download/sub` for `primary:Download/sub/a.pdf`; `primary:` for a file at the top. */
     fun parentDocId(docId: String): String {
         val slash = docId.lastIndexOf('/')
         return if (slash >= 0) docId.substring(0, slash) else docId.substringBefore(':') + ":"
     }
 
-    /** A folder is excluded when it, or any folder above it, is in the list. */
     fun isExcluded(excluded: Collection<String>, folderDocId: String): Boolean {
         val id = folderDocId.trimEnd('/')
         return excluded.any { e ->
@@ -62,7 +53,6 @@ object LibraryFolders {
         val path: String get() = segments.joinToString(" / ")
     }
 
-    /** Every folder that directly holds at least one book, in alphabetical order. Books of unknown location are left out. */
     fun <T> flat(items: List<T>, segments: (T) -> List<String>): List<Group<T>> {
         val map = LinkedHashMap<List<String>, MutableList<T>>()
         for (item in items) {
@@ -77,7 +67,6 @@ object LibraryFolders {
     class SubFolder(val name: String, val path: List<String>, val count: Int)
     class Level<T>(val folders: List<SubFolder>, val files: List<T>)
 
-    /** What is shown inside [path]: the folders below it that contain books (anywhere deeper), then its own books. */
     fun <T> level(items: List<T>, segments: (T) -> List<String>, path: List<String>): Level<T> {
         val counts = LinkedHashMap<String, Int>()
         val files = ArrayList<T>()

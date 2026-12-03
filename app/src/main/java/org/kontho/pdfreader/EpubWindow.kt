@@ -3,17 +3,11 @@ package org.kontho.pdfreader
 
 import java.net.URLEncoder
 
-/**
- * Continuous scrolling for EPUB: several chapters are joined into one page so reading flows from one chapter
- * into the next without stopping. Only a "window" of chapters (up to about 5 MB of text) is joined at once.
- * This is plain text work, so it is easy to test without a phone.
- */
 object EpubWindow {
     const val MAX_BYTES = 5_000_000L
 
     class Chapter(val index: Int, val path: String, val html: String)
 
-    /** The chapters shown together when the window starts at [start]. Without continuous scrolling it is just one. */
     fun range(sizes: List<Long>, start: Int, continuous: Boolean, cap: Long = MAX_BYTES): IntRange {
         if (sizes.isEmpty()) return 0..0
         val first = start.coerceIn(0, sizes.size - 1)
@@ -27,7 +21,6 @@ object EpubWindow {
         return first..end
     }
 
-    /** The chapters shown together when the window must finish at [end] (used when scrolling back up). */
     fun rangeEndingAt(sizes: List<Long>, end: Int, continuous: Boolean, cap: Long = MAX_BYTES): IntRange {
         if (sizes.isEmpty()) return 0..0
         val last = end.coerceIn(0, sizes.size - 1)
@@ -41,7 +34,6 @@ object EpubWindow {
         return start..last
     }
 
-    /** Which chapter of [window] a position (0..1 down the whole window) falls in, judged by text size. */
     fun chapterAt(sizes: List<Long>, window: IntRange, ratio: Float): Int {
         val total = window.sumOf { sizes[it].coerceAtLeast(1L) }.toDouble()
         val target = ratio.coerceIn(0f, 1f) * total
@@ -53,7 +45,6 @@ object EpubWindow {
         return window.last
     }
 
-    /** Where a chapter starts, as a 0..1 position down the window. */
     fun startRatio(sizes: List<Long>, window: IntRange, chapter: Int): Float {
         val total = window.sumOf { sizes[it].coerceAtLeast(1L) }.toDouble()
         if (total <= 0.0) return 0f
@@ -73,16 +64,11 @@ object EpubWindow {
     private val urlAttribute = Regex("(\\b(?:src|href|poster|xlink:href)\\s*=\\s*)([\"'])(.*?)\\2", RegexOption.IGNORE_CASE)
     private val absolute = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
-    /** Percent-encodes each part of an entry path for use in a web address. */
     fun encodePath(path: String): String =
         path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
 
     fun chapterAnchor(index: Int) = "kontho-ch-$index"
 
-    /**
-     * Joins [chapters] into one page. Links and pictures that were relative to their own chapter are rewritten
-     * so they still work, and links between chapters of the same window become jumps inside the page.
-     */
     fun combine(chapters: List<Chapter>, spine: List<String>, host: String, windowUrl: String): String {
         val inWindow = chapters.associate { it.path to it.index }
         val links = LinkedHashSet<String>()

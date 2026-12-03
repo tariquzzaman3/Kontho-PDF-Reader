@@ -8,10 +8,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-/**
- * ZIP and RAR files need random access, which a content address cannot give. The book is copied into
- * the app cache once (and reused next time). Only the few most recently read books are kept.
- */
 object ArchiveCache {
     private const val KEEP = 6
 
@@ -67,7 +63,6 @@ object ArchiveCache {
         return target
     }
 
-    /** Keeps only the [keep] most recently used cached books (files and extracted page folders). */
     fun trim(context: Context, keep: Int) {
         val items = dir(context).listFiles()?.sortedByDescending { it.lastModified() } ?: return
         items.drop(keep).forEach { it.deleteRecursively() }

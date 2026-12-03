@@ -14,10 +14,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 
-/**
- * An optional alternative to picking folders: with "All files access" Kontho can find books anywhere on the phone
- * (including the Downloads folder). It is off unless the person turns it on in Settings.
- */
 object AllFilesAccess {
     private const val KEY = "all_files_scan"
     private const val MAX_DEPTH = 6
@@ -25,19 +21,16 @@ object AllFilesAccess {
 
     private fun prefs(context: Context) = context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE)
 
-    /** Whether Android has given Kontho the permission. */
     fun granted(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
         else ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
-    /** Whether the person wants the whole phone scanned (and Android allows it). */
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY, false) && granted(context)
 
     fun setWanted(context: Context, wanted: Boolean) {
         prefs(context).edit().putBoolean(KEY, wanted).apply()
     }
 
-    /** Opens the Android screen where the person allows it; the choice is remembered for when they come back. */
     fun request(activity: Activity) {
         setWanted(activity, true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -55,7 +48,6 @@ object AllFilesAccess {
         }
     }
 
-    /** The internal storage plus any SD card or USB drive that is mounted. */
     fun storageRoots(context: Context): List<File> {
         val roots = LinkedHashSet<File>()
         Environment.getExternalStorageDirectory()?.let { roots += it }
@@ -70,7 +62,6 @@ object AllFilesAccess {
         return roots.filter { it.isDirectory }
     }
 
-    /** Every book file on the internal storage and SD card (skipping Android/ and hidden folders). Call off the main thread. */
     fun scan(context: Context, shouldStop: () -> Boolean): List<Triple<Uri, String, String?>> {
         val out = ArrayList<Triple<Uri, String, String?>>()
         val excluded = BookFolders.excluded(context)
@@ -92,7 +83,7 @@ object AllFilesAccess {
             }
         }
         for (root in storageRoots(context)) walk(root, 0)
-        // Android 10 may hide other apps' files from direct paths; the media database still lists them.
+
         if (out.isEmpty() && Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && !shouldStop()) {
             out += mediaStoreBooks(context, excluded)
         }
@@ -129,7 +120,6 @@ object AllFilesAccess {
         return out
     }
 
-    /** Android refuses to hand a file:// address to another app, so such files are shared through a content address. */
     fun shareable(context: Context, uri: Uri): Uri {
         if (uri.scheme != "file") return uri
         val path = uri.path ?: return uri

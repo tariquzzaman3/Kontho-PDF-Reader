@@ -18,14 +18,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-/**
- * Which text-recognition engine reads scanned pages, listed best first:
- *   1. Kontho OCR   (Tesseract with Bangla, English and Arabic models; a small one-time download)
- *   2. Phone default (the text already inside the PDF; works at once, offline, no download)
- *
- * Kontho OCR is the default choice. While it is not downloaded, reading falls back to the phone
- * default when offline, and offers the download when there is internet.
- */
 object OcrEngines {
     const val KONTHO = "kontho"
     const val DEVICE = "device"
@@ -46,7 +38,6 @@ object OcrEngines {
         prefs(context).edit().putString(KEY_ENGINE, if (engine == DEVICE) DEVICE else KONTHO).apply()
     }
 
-    /** Languages in a fixed order (ben, eng, ara) joined with '+', e.g. "ben+eng". */
     fun language(context: Context): String {
         val saved = prefs(context).getString(KEY_LANGUAGE, DEFAULT_LANGUAGE) ?: DEFAULT_LANGUAGE
         return normalize(saved.split('+'))
@@ -80,7 +71,6 @@ object OcrEngines {
         prefs(context).edit().putBoolean(KEY_STOP_ASKING, value).apply()
     }
 
-    /** True when the phone reports a connection that can reach the internet. */
     fun isOnline(context: Context): Boolean = try {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
@@ -89,7 +79,6 @@ object OcrEngines {
         false
     }
 
-    /** What happens when the person asks to read aloud right now. */
     enum class Plan { USE_KONTHO, USE_DEVICE, OFFER_DOWNLOAD, USE_DEVICE_OFFLINE }
 
     fun plan(context: Context): Plan {
@@ -107,11 +96,6 @@ internal data class OcrModelIntegrity(
     val gitBlobSha1: String
 )
 
-/**
- * Downloads, checks and removes the Tesseract language models used by Kontho OCR.
- * The models are not part of the APK. They download once, either from Settings → OCR or the first
- * time a scanned page is read, and then work offline.
- */
 object OcrModels {
     val ORDER = listOf("ben", "eng", "ara")
 
@@ -176,7 +160,6 @@ object OcrModels {
         return unique
     }
 
-    /** Bangla and Arabic use the more accurate "best" models; English alone uses the small fast one. */
     private fun repositoryFor(languages: List<String>): String =
         if (languages.any { it == "ben" || it == "ara" }) "tessdata_best" else "tessdata_fast"
 
@@ -188,7 +171,6 @@ object OcrModels {
 
     private fun modelFile(root: File, code: String) = File(File(root, "tessdata"), "$code.traineddata")
 
-    /** Download size of the selected languages, for the "about N MB" note. */
     fun downloadBytes(languages: List<String>): Long {
         val list = languages.distinct().filter { it in ORDER }
         if (list.isEmpty()) return 0L
@@ -196,14 +178,13 @@ object OcrModels {
         return list.sumOf { spec(repository, it).expectedSize }
     }
 
-    /** Quick check (file size only, no hashing) that every selected language is on the phone. */
     fun isInstalled(context: Context, languages: List<String>): Boolean {
         val list = languages.distinct().filter { it in ORDER }
         if (list.isEmpty()) return false
         val repository = repositoryFor(list)
         val root = rootFor(context, list)
         if (list.all { sizeMatches(modelFile(root, it), spec(repository, it)) }) return true
-        // Fast English/Bangla/Arabic models left from older versions still read offline.
+
         val fastRoot = File(context.filesDir, "tesseract")
         return list.all { sizeMatches(modelFile(fastRoot, it), spec("tessdata_fast", it)) }
     }
@@ -251,7 +232,6 @@ object OcrModels {
         return ok
     }
 
-    /** Starts a background download for Settings → OCR. Progress goes to the listeners. */
     @Synchronized
     fun start(context: Context, languages: List<String>) {
         if (running) return
@@ -272,10 +252,6 @@ object OcrModels {
         }
     }
 
-    /**
-     * Makes sure the models for [languages] are on the phone and returns the folder to give
-     * Tesseract. Blocks while downloading; call it off the main thread.
-     */
     @Synchronized
     fun ensure(context: Context, languages: List<String>, progress: (String, Int) -> Unit): File {
         val list = checkLanguages(languages)
@@ -285,7 +261,7 @@ object OcrModels {
             download(root, list, repository, progress)
             return root
         } catch (error: Exception) {
-            // Keep reading offline when every selected fast model is already on the phone.
+
             val fastRoot = File(context.filesDir, "tesseract")
             val fastOk = list.all { isVerified(modelFile(fastRoot, it), spec("tessdata_fast", it)) }
             if (repository == "tessdata_best" && fastOk) return fastRoot

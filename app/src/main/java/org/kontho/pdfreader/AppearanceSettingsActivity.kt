@@ -17,11 +17,6 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
-/**
- * "Appearance" screen under Settings → General: theme, the colour of the light theme, and how the
- * library looks (grid or list, and how many grid columns). Colour only shows while the light look
- * is in use; the column count only shows for the grid layout.
- */
 class AppearanceSettingsActivity : ComponentActivity() {
     private lateinit var palette: Palette
     private lateinit var column: LinearLayout
@@ -92,8 +87,6 @@ class AppearanceSettingsActivity : ComponentActivity() {
         }
     }
 
-    // ---------------------------------------------------------------- cards
-
     private fun card(title: String, hint: String?): LinearLayout {
         val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -137,8 +130,6 @@ class AppearanceSettingsActivity : ComponentActivity() {
         return row
     }
 
-    // ---- theme
-
     private fun buildThemeCard() {
         val theme = prefs.getString("app_theme", "system") ?: "system"
         val outer = card(t("Theme", "থিম"), t("Light, dark, or follow the phone.", "লাইট, ডার্ক, অথবা ফোনের সাথে মিলিয়ে।"))
@@ -158,8 +149,6 @@ class AppearanceSettingsActivity : ComponentActivity() {
             ).apply { topMargin = dp(12) }
         )
     }
-
-    // ---- colour (light look only)
 
     private fun buildColorCard() {
         colorCard = card(
@@ -215,11 +204,9 @@ class AppearanceSettingsActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) }
         )
-        // Colour only applies while the light look is showing.
+
         colorCard.visibility = if (palette.dark) View.GONE else View.VISIBLE
     }
-
-    // ---- library layout and columns
 
     private fun buildReaderCard() {
         val outer = card(
@@ -304,7 +291,7 @@ class AppearanceSettingsActivity : ComponentActivity() {
     private fun setLayout(mode: String) {
         if ((prefs.getString("library_view", "grid") ?: "grid") == mode) return
         prefs.edit().putString("library_view", mode).apply()
-        // Rebuild the two layout chips and show or hide the column picker.
+
         column.removeAllViews()
         buildThemeCard()
         buildColorCard()

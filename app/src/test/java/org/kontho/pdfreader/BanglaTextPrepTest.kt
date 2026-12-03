@@ -6,16 +6,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Plain-JVM tests for the text preparation used by the offline and cloud voices. */
 class BanglaTextPrepTest {
     private fun symbolSet(chars: String): Set<String> = chars.map { it.toString() }.toSet()
 
-    // A stand-in for the model's tokens.txt: Bangla letters, signs, nukta and space, but no digits.
     private val bangla = symbolSet(
         "ঀঁংঃঅআইঈউঊঋএঐওঔকখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ়ািীুূৃেৈোৌ্ড়ঢ়য় "
     )
-
-    // ---------------------------------------------------------------- unwritten vowel
 
     @Test fun unwrittenVowelIsMadeExplicit() {
         assertEquals("আশাকোরি", BanglaTextPrep.harmonizeVowels("আশাকরি"))
@@ -26,7 +22,7 @@ class BanglaTextPrepTest {
     }
 
     @Test fun nuktaWrittenAsTwoCharactersIsHandled() {
-        // ঘ + ড + nukta + ি
+
         assertEquals("ঘোড়ি", BanglaTextPrep.harmonizeVowels("ঘড়ি"))
     }
 
@@ -46,8 +42,6 @@ class BanglaTextPrepTest {
         )
     }
 
-    // ---------------------------------------------------------------- nukta letters
-
     private val single = "ড়ঢ়য়"
     private val pair = "ড়ঢ়য়"
 
@@ -61,15 +55,13 @@ class BanglaTextPrepTest {
         assertEquals("ররয", BanglaTextPrep.fixNukta(single, symbolSet("ডঢয")))
     }
 
-    // ---------------------------------------------------------------- punctuation and pauses
-
     @Test fun pausesAreFixedAndTheEndOfAParagraphIsNoLongerThanAFullStop() {
         val chunks = BanglaTextPrep.toChunks("আমি ভালো আছি। তুমি কেমন আছো? ঠিক আছে, ধন্যবাদ", bangla, vowelFix = false)
         assertEquals(4, chunks.size)
         assertEquals(BanglaTextPrep.PAUSE_SENTENCE_MS, chunks[0].pauseMs)
         assertEquals(BanglaTextPrep.PAUSE_SENTENCE_MS, chunks[1].pauseMs)
         assertEquals(BanglaTextPrep.PAUSE_PHRASE_MS, chunks[2].pauseMs)
-        // last piece, with no full stop at all: the paragraph ending, same as a full stop
+
         assertEquals(BanglaTextPrep.PAUSE_SENTENCE_MS, chunks[3].pauseMs)
         assertTrue(BanglaTextPrep.PAUSE_PHRASE_MS < BanglaTextPrep.PAUSE_SENTENCE_MS)
         assertEquals(BanglaTextPrep.PAUSE_SENTENCE_MS, BanglaTextPrep.PAUSE_PARAGRAPH_MS)
@@ -80,14 +72,12 @@ class BanglaTextPrepTest {
         assertTrue(chunks.all { it.pauseMs <= BanglaTextPrep.PAUSE_SENTENCE_MS })
     }
 
-    // ---------------------------------------------------------------- reported mistakes
-
     @Test fun countedWordsKeepTheirFinalConsonantBeforeTi() {
-        // The vowel fix used to turn these into একোটি, তিনোটি ...
+
         for (word in listOf("একটি", "একটু", "একদিন", "তিনটি", "চারটি", "পাঁচটি", "দশটি", "কোনটি", "ছোটটি")) {
             assertEquals(word, BanglaTextPrep.harmonizeVowels(word))
         }
-        // ...but a word that really starts with a bare consonant still gets its vowel
+
         assertEquals("ঘোটি", BanglaTextPrep.harmonizeVowels("ঘটি"))
         assertEquals("আশাকোরি", BanglaTextPrep.harmonizeVowels("আশাকরি"))
     }
@@ -95,10 +85,10 @@ class BanglaTextPrepTest {
     @Test fun listedWordsAreRespelledAsTheyAreSpoken() {
         assertEquals("ইছ্লামী", BanglaTextPrep.respellWords("ইসলামী", vowelFix = true))
         assertEquals("এক টি", BanglaTextPrep.respellWords("একটি", vowelFix = true))
-        // exceptions apply even when the vowel fix is switched off
+
         assertEquals("ইছ্লামী", BanglaTextPrep.respellWords("ইসলামী", vowelFix = false))
         assertEquals("এক টি", BanglaTextPrep.respellWords("একটি", vowelFix = false))
-        // with an ending attached, and inside a sentence
+
         assertEquals("ইছ্লামীর", BanglaTextPrep.respellWords("ইসলামীর", vowelFix = true))
         assertEquals("এক টিতে", BanglaTextPrep.respellWords("একটিতে", vowelFix = true))
         assertEquals("ইছ্লামী, এক টি।", BanglaTextPrep.respellWords("ইসলামী, একটি।", vowelFix = true))
@@ -126,8 +116,6 @@ class BanglaTextPrepTest {
         assertTrue(chunks.all { it.text.length <= 150 })
         assertEquals(long.replace(" ", ""), chunks.joinToString("") { it.text }.replace(" ", ""))
     }
-
-    // ---------------------------------------------------------------- numbers
 
     @Test fun numbersAreSpokenInBangla() {
         assertEquals("শূন্য", BanglaTextPrep.numberToWords(0))
@@ -163,7 +151,7 @@ class BanglaTextPrepTest {
         )
         assertEquals(" তিন দশমিক এক চার ", BanglaTextPrep.expandNumbers("3.14", bangla))
         assertEquals(" এক হাজার দুইশো চৌত্রিশ ", BanglaTextPrep.expandNumbers("1,234", bangla))
-        // leading zero: a phone number or code is read digit by digit
+
         assertEquals(" শূন্য এক সাত এক দুই ", BanglaTextPrep.expandNumbers("০১৭১২", bangla))
     }
 
@@ -183,8 +171,6 @@ class BanglaTextPrepTest {
         assertEquals(BanglaTextPrep.PAUSE_SENTENCE_MS, chunks[0].pauseMs)
     }
 
-    // ---------------------------------------------------------------- misc
-
     @Test fun tokensFileIsParsedIncludingASpaceSymbol() {
         assertEquals(
             setOf("অ", "আ", " ", "-"),
@@ -200,8 +186,6 @@ class BanglaTextPrepTest {
         assertTrue(groups.dropLast(1).all { it.pauseMs == 0 })
         assertEquals(BanglaTextPrep.PAUSE_SENTENCE_MS, groups.last().pauseMs)
     }
-
-    // ---------------------------------------------------------------- second round of corrections
 
     @Test fun builtInCorrectionsFromTesting() {
         val cases = mapOf(
@@ -225,8 +209,6 @@ class BanglaTextPrepTest {
         assertEquals("১,২৩৪", BanglaTextPrep.respellWords("১,২৩৪", vowelFix = true))
     }
 
-    // ---------------------------------------------------------------- silence trimming
-
     @Test fun silenceAtTheEdgesOfASpokenPieceIsTrimmed() {
         val rate = 1000
         val pcm = ShortArray(1000)
@@ -242,8 +224,6 @@ class BanglaTextPrepTest {
         assertEquals(0, AudioTrim.trim(ShortArray(0), 1000).size)
     }
 
-    // ---------------------------------------------------------------- user corrections
-
     @After fun resetUserCorrections() {
         BanglaTextPrep.userCorrections = emptyMap()
     }
@@ -258,7 +238,7 @@ class BanglaTextPrepTest {
     @Test fun userCorrectionsHandleEndingsAndBothNuktaSpellings() {
         BanglaTextPrep.userCorrections = mapOf(CorrectionList.cleanWord("বড়") to "বোরো")
         assertEquals("বোরোদের", BanglaTextPrep.respellWords("বড়দের", vowelFix = false))
-        // the same word typed with a separate nukta still matches
+
         assertEquals("বোরো", BanglaTextPrep.respellWords("বড়", vowelFix = false))
     }
 

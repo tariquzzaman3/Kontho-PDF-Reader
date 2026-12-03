@@ -7,12 +7,10 @@ import java.util.Locale
 
 enum class BookKind { PDF, EPUB, COMIC }
 
-/** Which files Kontho can read, and small helpers shared by the PDF, EPUB and comic readers. */
 object BookFormats {
     const val EXTRA_URI = "org.kontho.pdfreader.extra.BOOK_URI"
     const val EXTRA_NAME = "org.kontho.pdfreader.extra.BOOK_NAME"
 
-    /** Shown by the file picker. Comics are often labelled zip/rar/octet-stream, so those are allowed too. */
     val PICKER_TYPES = arrayOf(
         "application/pdf",
         "application/epub+zip",
@@ -35,7 +33,7 @@ object BookFormats {
 
     fun kindOf(name: String?): BookKind? = when (extensionOf(name)) {
         "pdf" -> BookKind.PDF
-        "epub", "txt", "docx" -> BookKind.EPUB // text and Word files are shown by the EPUB reader
+        "epub", "txt", "docx" -> BookKind.EPUB
         "cbz", "cbr" -> BookKind.COMIC
         else -> null
     }
@@ -49,10 +47,8 @@ object BookFormats {
         else -> null
     }
 
-    /** "Naruto 01.cbz" → "Naruto 01". Names with an unknown ending are left alone. */
     fun title(name: String): String = if (kindOf(name) != null) name.substringBeforeLast('.') else name
 
-    /** True for a real page image inside an archive (not a folder, a hidden file or macOS metadata). */
     fun isImageEntry(path: String): Boolean {
         val normal = path.replace('\\', '/')
         if (normal.endsWith("/") || normal.contains("__MACOSX/")) return false
@@ -61,7 +57,6 @@ object BookFormats {
         return extensionOf(file) in imageExtensions
     }
 
-    /** Orders "page2" before "page10", ignoring case. */
     fun naturalCompare(a: String, b: String): Int {
         var i = 0
         var j = 0
@@ -90,7 +85,6 @@ object BookFormats {
         return (a.length - i) - (b.length - j)
     }
 
-    /** Short stable id for saving a book's reading position. */
     fun key(uri: Uri): String {
         val digest = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray())
         return digest.take(8).joinToString("") { "%02x".format(it) }

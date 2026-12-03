@@ -14,7 +14,7 @@ class BookFormatsTest {
         assertEquals(BookKind.EPUB, BookFormats.kindOf("Novel.epub"))
         assertEquals(BookKind.COMIC, BookFormats.kindOf("One Piece 01.cbz"))
         assertEquals(BookKind.COMIC, BookFormats.kindOf("x.CBR"))
-        assertEquals(BookKind.EPUB, BookFormats.kindOf("notes.txt")) // shown by the EPUB reader
+        assertEquals(BookKind.EPUB, BookFormats.kindOf("notes.txt"))
         assertEquals(BookKind.EPUB, BookFormats.kindOf("Letter.DOCX"))
         assertNull(BookFormats.kindOf("old.doc"))
         assertNull(BookFormats.kindOf(null))

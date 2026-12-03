@@ -17,17 +17,12 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import org.xmlpull.v1.XmlPullParser
 
-/**
- * Plain text and Word (.docx) files are turned into a small EPUB in the app cache and then opened by the
- * EPUB reader, so they get the same text size, colours, scrolling, contents list and read aloud.
- */
 object DocConverter {
     private const val MAX_TEXT_BYTES = 30L * 1024 * 1024
     private const val CHAPTER_CHARS = 60_000
 
     fun isConverted(name: String?): Boolean = BookFormats.extensionOf(name) in setOf("txt", "docx")
 
-    /** The converted EPUB for [uri] (made once, then reused). */
     fun epubFor(context: Context, uri: Uri, name: String, progress: ((Int) -> Unit)? = null): File {
         val extension = BookFormats.extensionOf(name)
         val source = ArchiveCache.fileFor(context, uri, extension, progress)
@@ -50,8 +45,6 @@ object DocConverter {
         if (!part.renameTo(target)) throw IOException("Could not store the book for reading.")
         return target
     }
-
-    // ------------------------------------------------------------------ the little EPUB we write
 
     class Chapter(val title: String, val html: String)
     class Heading(val title: String, val chapter: Int, val anchor: String)
@@ -128,9 +121,6 @@ object DocConverter {
         zip.closeEntry()
     }
 
-    // ------------------------------------------------------------------ plain text
-
-    /** Decodes text of unknown encoding: a byte-order mark wins, then strict UTF-8, then Windows-1252. */
     fun decodeText(bytes: ByteArray): String {
         fun cs(name: String): Charset = Charset.forName(name)
         if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
@@ -152,10 +142,6 @@ object DocConverter {
         }
     }
 
-    /**
-     * Splits text into paragraphs. Files hard-wrapped at about 70 characters (with blank lines between
-     * paragraphs) have their lines joined; otherwise every line is its own paragraph.
-     */
     fun paragraphs(text: String): List<String> {
         val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
         val filled = lines.filter { it.isNotBlank() }
@@ -204,9 +190,6 @@ object DocConverter {
         return Built(title, named)
     }
 
-    // ------------------------------------------------------------------ Word (.docx)
-
-    /** Heading level (1–6) for a Word style id or name, or 0 when it is ordinary text. */
     fun headingLevel(style: String?): Int {
         val s = style.orEmpty().lowercase(Locale.ROOT).replace(" ", "")
         if (s == "title") return 1
@@ -226,7 +209,6 @@ object DocConverter {
                 "This file has no readable document. Old .doc files and password-protected files are not supported."
             )
 
-            // style id -> style name (for headings with custom ids)
             val styleNames = HashMap<String, String>()
             try { bytes("word/styles.xml")?.let { sb ->
                 val p = xmlParser(sb)
@@ -240,7 +222,7 @@ object DocConverter {
                     ev = p.next()
                 }
             } } catch (_: Exception) { }
-            // relationship id -> media file
+
             val rels = HashMap<String, String>()
             try { bytes("word/_rels/document.xml.rels")?.let { rb ->
                 val p = xmlParser(rb)
@@ -282,7 +264,7 @@ object DocConverter {
                     "jpg", "jpeg" -> "image/jpeg"
                     "gif" -> "image/gif"
                     "webp" -> "image/webp"
-                    else -> return // vector formats like EMF cannot be shown
+                    else -> return
                 }
                 val name = "media/" + path.substringAfterLast('/')
                 if (name !in media) {
@@ -354,7 +336,7 @@ object DocConverter {
                             if (content.isNotBlank() || plain.isNotEmpty()) {
                                 val level = headingLevel(styleId).takeIf { it > 0 } ?: headingLevel(styleNames[styleId])
                                 if (level in 1..2 && tableDepth == 0 && plain.isNotEmpty()) {
-                                    // A top-level heading starts a new chapter once the current one has some text.
+
                                     if (level == 1 && chapterChars > 2000) closeChapter()
                                     val anchor = "h" + (++headingCount)
                                     if (chapterTitle == null) chapterTitle = plain.take(80)
@@ -376,11 +358,11 @@ object DocConverter {
                 ev = parser.next()
             }
             } catch (_: org.xmlpull.v1.XmlPullParserException) {
-                // A damaged tail: keep the text read so far.
+
             }
             closeChapter()
             if (chapters.isEmpty()) throw IOException("This Word file has no text to show.")
-            // A heading's chapter index was taken before the chapter was closed, so it is already correct.
+
             val named = if (chapters.size == 1 && headings.isEmpty()) listOf(Chapter(title, chapters[0].html)) else chapters
             return Built(title, named, headings, media.values.toList())
         }

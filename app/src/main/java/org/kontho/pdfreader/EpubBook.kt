@@ -12,9 +12,8 @@ import java.util.Locale
 import java.util.zip.ZipFile
 import org.xmlpull.v1.XmlPullParser
 
-/** Path helpers for the zip-style addresses inside an EPUB. */
 object EpubPaths {
-    /** Resolves [href] (as written in a book file inside [baseDir]) to a plain zip entry path. */
+
     fun resolve(baseDir: String, href: String): String {
         val clean = href.substringBefore('#')
         val decoded = try {
@@ -41,10 +40,6 @@ object EpubPaths {
     fun directoryOf(path: String): String = if (path.contains('/')) path.substringBeforeLast('/') else ""
 }
 
-/**
- * A read-only view of an EPUB: its chapters in reading order, contents list, cover and files.
- * Only the standard container/OPF/NCX/nav files are read; scripts in a book are never run.
- */
 class EpubBook private constructor(
     private val zip: ZipFile,
     val title: String,
@@ -63,7 +58,6 @@ class EpubBook private constructor(
         return zip.getInputStream(entry).use { it.readBytes() }
     }
 
-    /** Size of an entry in the book (0 when unknown); used to plan which chapters to show together. */
     fun sizeOf(path: String): Long {
         val real = entryNames[path.lowercase(Locale.ROOT)] ?: return 0L
         return zip.getEntry(real)?.size?.coerceAtLeast(0L) ?: 0L
@@ -75,7 +69,6 @@ class EpubBook private constructor(
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
     }
 
-    /** The cover image path, or the first picture in the book when none is declared. */
     fun coverImagePath(): String? =
         coverPath ?: mediaTypes.entries.firstOrNull { it.value.startsWith("image/") }?.key
 
@@ -240,7 +233,6 @@ class EpubBook private constructor(
             return result
         }
 
-        /** EPUB 3 contents list: the links inside the <nav epub:type="toc"> element. */
         private fun parseNav(bytes: ByteArray, baseDir: String): List<TocEntry> {
             val parser = parser(bytes)
             val result = ArrayList<TocEntry>()

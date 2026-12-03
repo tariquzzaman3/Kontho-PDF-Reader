@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.kontho.pdfreader
 
-/** Settings → About Kontho: what the app is, its licence and credits, and its privacy policy, all in one place. */
 class AboutActivity : PageActivity() {
     override fun pageTitle() = t("About Kontho", "কণ্ঠ পরিচিতি")
 

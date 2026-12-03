@@ -3,13 +3,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Only for older apps that hand over a plain file:// PDF path. Android 11 and newer use document grants. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
-    <!-- Optional: only used if the person turns on "All files access" in Settings to scan the whole phone for books. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <!-- Android 10 only: needed with the legacy-storage flag below so "Find all books on storage" can read and rename files. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
@@ -56,8 +53,6 @@
         <activity
             android:name=".UpdatesActivity"
             android:exported="false" />
-        <!-- The readers are opened only from inside Kontho. MainActivity receives every "open with" request,
-             so the phone's chooser lists Kontho once. -->
         <activity
             android:name=".ComicReaderActivity"
             android:exported="false"

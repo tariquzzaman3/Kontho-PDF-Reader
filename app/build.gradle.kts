@@ -17,12 +17,8 @@ val releaseSigningReady = !uploadKeyStorePath.isNullOrBlank() &&
     !uploadKeyAlias.isNullOrBlank() &&
     !uploadKeyPassword.isNullOrBlank()
 
-// sherpa-onnx runs the optional offline Bangla voice. The official AAR (Kotlin API + native
-// libraries) is a plain GitHub release file, so it is fetched once into app/libs instead of
-// being committed to the repository.
 val sherpaVersion = "2.0.1"
-// SHA-256 of sherpa-onnx-2.0.1.aar. The build refuses a download that does not match, so a
-// changed or tampered file can never end up inside the app. Update it together with sherpaVersion.
+
 val sherpaSha256 = "a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7"
 val sherpaAar = layout.projectDirectory.file("libs/sherpa-onnx-$sherpaVersion.aar").asFile
 
@@ -64,11 +60,10 @@ android {
         applicationId = "org.kontho.pdfreader"
         minSdk = 23
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.9.9"
+        versionCode = 31
+        versionName = "0.9.10"
         manifestPlaceholders["appLabel"] = "Kontho PDF Reader"
 
-        // Keep the APK small: real phones are arm64 or 32-bit ARM. x86 is only emulators.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -96,7 +91,7 @@ android {
 
     buildTypes {
         debug {
-            // Test builds install next to the real app instead of failing on a signature mismatch.
+
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
             manifestPlaceholders["appLabel"] = "Kontho Test"
@@ -111,7 +106,7 @@ android {
 
     packaging {
         jniLibs {
-            // The AAR ships several ABIs; keep only the filtered ones and compress them.
+
             useLegacyPackaging = true
         }
     }
@@ -123,17 +118,14 @@ dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
-    // Reads .cbr (RAR) comics. Its licence is listed in THIRD_PARTY_NOTICES.md.
+
     implementation("com.github.junrar:junrar:7.5.5")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation(files(sherpaAar).builtBy(fetchSherpaAar))
 
-    // Plain-JVM tests for the Bangla text preparation (run: gradle testDebugUnitTest).
     testImplementation("junit:junit:4.13.2")
 
-    // PdfBox-Android 2.0.27.0 brings Bouncy Castle 1.72 transitively.
-    // Keep all three modules on the compatible security-fixed release.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.86")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.86")
     implementation("org.bouncycastle:bcutil-jdk15to18:1.86")

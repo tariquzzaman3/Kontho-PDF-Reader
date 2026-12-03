@@ -21,12 +21,6 @@ import androidx.core.view.WindowInsetsCompat
 import java.io.File
 import java.util.Locale
 
-/**
- * "text scan" screen under Settings → Reading: pick how scanned pages are read. Best first:
- *   1. Kontho OCR     (Bangla, English, Arabic; small one-time download, then offline)
- *   2. Phone default  (text already inside the PDF; works now, offline)
- * The text-cache limit lives here too.
- */
 class OcrSettingsActivity : ComponentActivity() {
     private lateinit var palette: Palette
     private lateinit var column: LinearLayout
@@ -101,7 +95,6 @@ class OcrSettingsActivity : ComponentActivity() {
             ).apply { bottomMargin = dp(14) }
         )
 
-        // Better on top.
         addCard(
             OcrEngines.KONTHO,
             t("Kontho text scan", "কণ্ঠ লেখা স্ক্যান"),
@@ -152,8 +145,6 @@ class OcrSettingsActivity : ComponentActivity() {
         OcrModels.removeListener(installerListener)
         super.onStop()
     }
-
-    // ---------------------------------------------------------------- cards
 
     private fun addCard(id: String, title: String, badge: String, tagline: String) {
         val outer = LinearLayout(this).apply {
@@ -247,8 +238,6 @@ class OcrSettingsActivity : ComponentActivity() {
         card.body.removeAllViews()
         if (id == OcrEngines.KONTHO) buildKonthoBody(card.body) else buildDeviceBody(card.body)
     }
-
-    // ---------------------------------------------------------------- Kontho OCR
 
     private fun buildKonthoBody(body: LinearLayout) {
         progressBar = null
@@ -383,8 +372,6 @@ class OcrSettingsActivity : ComponentActivity() {
         ).apply { topMargin = dp(12) })
     }
 
-    // ---------------------------------------------------------------- Phone default
-
     private fun buildDeviceBody(body: LinearLayout) {
         body.addView(note(
             t("Fast and offline, with nothing to download. It cannot read pages that are only pictures. " +
@@ -393,8 +380,6 @@ class OcrSettingsActivity : ComponentActivity() {
                     "স্ক্যান করা পৃষ্ঠা খুললে কণ্ঠ লেখা স্ক্যান ডাউনলোড করা থাকলে সেটি ব্যবহার করে, অনলাইনে থাকলে ডাউনলোডের প্রস্তাব দেয়।")
         ))
     }
-
-    // ---------------------------------------------------------------- text cache
 
     private fun addCacheCard() {
         val outer = LinearLayout(this).apply {
@@ -505,7 +490,7 @@ class OcrSettingsActivity : ComponentActivity() {
     private fun clearCache() {
         File(filesDir, "ocr-cache").deleteRecursively()
         File(cacheDir, "ocr").deleteRecursively()
-        // The reader keeps recent pages in memory; this tells it to drop them.
+
         getSharedPreferences(Ui.PREFS, MODE_PRIVATE).edit()
             .putLong(OcrEngines.KEY_CACHE_CLEARED_AT, System.currentTimeMillis()).apply()
         toast(t("text scan cache cleared.", "লেখা স্ক্যান ক্যাশ মুছে ফেলা হয়েছে।"))
@@ -532,8 +517,6 @@ class OcrSettingsActivity : ComponentActivity() {
             if (file.delete()) total -= size
         }
     }
-
-    // ---------------------------------------------------------------- helpers
 
     private fun note(text: String): TextView = Ui.text(this, text, 12f, palette.textMuted).apply {
         setLineSpacing(0f, 1.15f)

@@ -3,13 +3,9 @@ package org.kontho.pdfreader
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Color
-import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 
-/** How a book moves from page to page. The same three choices exist in every reader. */
 enum class ScrollMode(val id: String, val en: String, val bn: String, val enHint: String, val bnHint: String) {
     VERTICAL(
         "vertical", "Top to bottom", "ওপর থেকে নিচে",
@@ -34,9 +30,8 @@ enum class ScrollMode(val id: String, val en: String, val bn: String, val enHint
     }
 }
 
-/** Page-turn decisions kept free of Android so they can be tested. */
 object PageTurn {
-    /** +1 next, -1 previous, 0 for the middle, which only shows or hides the controls. */
+
     fun tapStep(mode: ScrollMode, x: Float, y: Float, width: Int, height: Int): Int {
         val (pos, size) = if (mode.horizontal) x to width else y to height
         if (size <= 0) return 0
@@ -48,19 +43,14 @@ object PageTurn {
         }
     }
 
-    /**
-     * A finger movement that turns the page: a clearly sideways swipe in the horizontal modes.
-     * The vertical mode scrolls with the finger, so it has no swipe step of its own.
-     */
     fun swipeStep(mode: ScrollMode, dx: Float, dy: Float, minDistance: Float): Int {
         if (!mode.horizontal) return 0
         if (kotlin.math.abs(dx) < minDistance || kotlin.math.abs(dx) < kotlin.math.abs(dy) * 1.5f) return 0
-        val forward = if (mode == ScrollMode.RTL) 1 else -1 // LTR: swipe left (dx<0) is next
+        val forward = if (mode == ScrollMode.RTL) 1 else -1
         return if (dx * forward > 0) 1 else -1
     }
 }
 
-/** The chosen scroll direction (kept for each book) and the "tap the edge" switch shared by every reader. */
 object ReaderScroll {
     private const val EDGE_TAPS = "reader_edge_taps"
 
@@ -75,11 +65,9 @@ object ReaderScroll {
 
     fun edgeTaps(context: Context): Boolean = prefs(context).getBoolean(EDGE_TAPS, true)
 
-    /** The page step for a tap, or 0 when the tap should only show or hide the controls. */
     fun tapStep(context: Context, mode: ScrollMode, x: Float, y: Float, width: Int, height: Int): Int =
         if (edgeTaps(context)) PageTurn.tapStep(mode, x, y, width, height) else 0
 
-    /** The "Scroll & gestures" pop-up, the same in every reader. */
     fun showDialog(activity: Activity, current: ScrollMode, onChosen: (ScrollMode) -> Unit, onClosed: () -> Unit) {
         val palette = Ui.palette(activity)
         fun dp(v: Int) = Ui.dp(activity, v)

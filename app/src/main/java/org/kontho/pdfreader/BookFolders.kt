@@ -9,11 +9,6 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
 
-/**
- * The folders Kontho scans for books (any number), and the one folder downloads are saved into.
- * Newer Android will not let an app pick the Downloads folder itself, so downloads that Kontho
- * saved there are also found through MediaStore.
- */
 object BookFolders {
     private const val KEY = "book_folders"
     private const val LEGACY = "book_folder_uri"
@@ -24,7 +19,6 @@ object BookFolders {
     fun parse(text: String?): List<String> =
         text.orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
-    /** The scanned folders, the first one being the main one. */
     fun all(context: Context): List<Uri> {
         val p = prefs(context)
         val saved = p.getString(KEY, null)
@@ -32,7 +26,6 @@ object BookFolders {
         return list.map { Uri.parse(it) }
     }
 
-    /** A single string that changes whenever the set of folders (or excluded folders) changes. */
     fun signature(context: Context): String =
         all(context).joinToString("\n") +
             (if (AllFilesAccess.enabled(context)) "\n*all-files*" else "") +
@@ -40,7 +33,6 @@ object BookFolders {
 
     private const val EXCLUDED = "excluded_folders"
 
-    /** Folders Kontho must not look inside, as ids like `primary:Download/Old`. */
     fun excluded(context: Context): List<String> = parse(prefs(context).getString(EXCLUDED, null))
 
     fun exclude(context: Context, folderDocId: String) {
@@ -62,7 +54,7 @@ object BookFolders {
                 uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
         } catch (_: Exception) {
-            // Some providers do not support persistable permissions; the session grant still works.
+
         }
     }
 
@@ -85,7 +77,6 @@ object BookFolders {
     fun downloadFolder(context: Context): Uri? =
         prefs(context).getString(DOWNLOAD, null)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
 
-    /** Chooses where downloads go; that folder is also scanned so the saved books show up in the library. */
     fun setDownloadFolder(context: Context, uri: Uri?) {
         if (uri == null) {
             prefs(context).edit().remove(DOWNLOAD).apply()
@@ -96,7 +87,6 @@ object BookFolders {
         add(context, uri)
     }
 
-    /** A readable name for a folder address. */
     fun displayName(context: Context, uri: Uri): String {
         val name = try { DocumentFile.fromTreeUri(context, uri)?.name } catch (_: Exception) { null }
         if (!name.isNullOrBlank()) return name
@@ -104,7 +94,6 @@ object BookFolders {
         return id.substringAfter(':').ifBlank { id }
     }
 
-    /** Books Kontho saved into the Downloads folder (Android 10+; other apps' files are not visible to it). */
     fun savedDownloads(context: Context): List<Triple<Uri, String, String?>> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
         val out = ArrayList<Triple<Uri, String, String?>>()
