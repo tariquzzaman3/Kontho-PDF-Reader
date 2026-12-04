@@ -1920,6 +1920,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val reversed = pdfScrollMode() == ScrollMode.LTR
         val contentWidth = contentPageWidth()
         pagesContainer.orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        pagesContainer.gravity = if (horizontal) Gravity.CENTER_VERTICAL else Gravity.TOP
+        readerScroll.isFillViewport = horizontal
+        readerScroll.setPadding(0, if (horizontal) dp(8) else dp(4), 0, if (horizontal) dp(8) else dp(16))
         pagesContainer.layoutParams = pagesContainer.layoutParams.apply { width = pagesTotalWidth(contentWidth) }
         readerScroll.layoutParams = readerScroll.layoutParams.apply { width = pagesTotalWidth(contentWidth) }
         horizontalPageScroll.locked = horizontal && zoomScale <= 1.05f
@@ -1950,7 +1953,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             pagesContainer.addView(pageFrame, if (reversed) 0 else -1, LinearLayout.LayoutParams(imageWidth, pageHeight).apply {
                 leftMargin = dp(2)
                 rightMargin = dp(2)
-                bottomMargin = dp(5)
+                bottomMargin = if (horizontal) 0 else dp(5)
+                gravity = if (horizontal) Gravity.CENTER_VERTICAL else Gravity.TOP
             })
             pageImages.add(image)
             pageFrames.add(pageFrame)
