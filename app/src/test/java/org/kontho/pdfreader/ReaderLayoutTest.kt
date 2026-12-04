@@ -66,19 +66,19 @@ class PageTurnTest {
 
     @Test
     fun sidewaysTapsFollowReadingDirection() {
-        assertEquals(1, PageTurn.tapStep(ScrollMode.LTR, 950f, 10f, 1000, 2000))
-        assertEquals(-1, PageTurn.tapStep(ScrollMode.RTL, 950f, 10f, 1000, 2000))
-        assertEquals(1, PageTurn.tapStep(ScrollMode.RTL, 50f, 10f, 1000, 2000))
+        assertEquals(1, PageTurn.tapStep(ScrollMode.RTL, 950f, 10f, 1000, 2000))
+        assertEquals(-1, PageTurn.tapStep(ScrollMode.LTR, 950f, 10f, 1000, 2000))
+        assertEquals(1, PageTurn.tapStep(ScrollMode.LTR, 50f, 10f, 1000, 2000))
     }
 
     @Test
     fun swipesTurnPagesOnlyInSidewaysModes() {
-        assertEquals(1, PageTurn.swipeStep(ScrollMode.LTR, -300f, 20f, 100f))
-        assertEquals(-1, PageTurn.swipeStep(ScrollMode.LTR, 300f, 20f, 100f))
-        assertEquals(1, PageTurn.swipeStep(ScrollMode.RTL, 300f, 20f, 100f))
+        assertEquals(1, PageTurn.swipeStep(ScrollMode.RTL, -300f, 20f, 100f))
+        assertEquals(-1, PageTurn.swipeStep(ScrollMode.RTL, 300f, 20f, 100f))
+        assertEquals(1, PageTurn.swipeStep(ScrollMode.LTR, 300f, 20f, 100f))
         assertEquals(0, PageTurn.swipeStep(ScrollMode.VERTICAL, -300f, 0f, 100f))
-        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -300f, 400f, 100f))
-        assertEquals(0, PageTurn.swipeStep(ScrollMode.LTR, -50f, 0f, 100f))
+        assertEquals(0, PageTurn.swipeStep(ScrollMode.RTL, -300f, 400f, 100f))
+        assertEquals(0, PageTurn.swipeStep(ScrollMode.RTL, -50f, 0f, 100f))
     }
 }
 
