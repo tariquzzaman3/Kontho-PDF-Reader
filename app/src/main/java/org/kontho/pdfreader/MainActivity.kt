@@ -1917,7 +1917,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         queuedPageRenders.clear()
 
         val horizontal = pdfScrollMode().horizontal
-        val reversed = pdfScrollMode() == ScrollMode.RTL
+        val reversed = pdfScrollMode() == ScrollMode.LTR
         val contentWidth = contentPageWidth()
         pagesContainer.orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         pagesContainer.layoutParams = pagesContainer.layoutParams.apply { width = pagesTotalWidth(contentWidth) }
@@ -2298,198 +2298,50 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun showReaderMenu(anchor: View) {
         val bn = preferences.getString("app_language", "en") == "bn"
-        val dark = when (preferences.getString("app_theme", "system")) {
-            "dark" -> true
-            "light" -> false
-            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        }
-        val primaryTextColor = if (dark) Color.rgb(238, 242, 239) else Color.rgb(30, 55, 46)
-        val secondaryTextColor = if (dark) Color.rgb(174, 218, 202) else Color.rgb(20, 105, 80)
-        val dividerColor = if (dark) Color.rgb(71, 82, 77) else Color.rgb(225, 230, 227)
         fun label(en: String, bnText: String) = if (bn) bnText else en
         mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), 0)
-        }
-        fun addAction(
-            title: String,
-            action: () -> Unit,
-            settingsAction: (() -> Unit)? = null,
-            dividerAfter: Boolean = true
-        ) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val mainAction = TextView(this).apply {
-                text = title
-                textSize = 15f
-                gravity = Gravity.CENTER_VERTICAL
-                setTextColor(primaryTextColor)
-                setPadding(dp(10), dp(9), dp(8), dp(9))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    readerOptionsPopup?.dismiss()
-                    action()
-                }
-            }
-            row.addView(mainAction, LinearLayout.LayoutParams(0, dp(46), 1f))
-            if (settingsAction != null) {
-                val gear = TextView(this).apply {
-                    text = "⚙"
-                    textSize = 20f
-                    gravity = Gravity.CENTER
-                    setTextColor(secondaryTextColor)
-                    contentDescription = "$title settings"
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        readerOptionsPopup?.dismiss()
-                        settingsAction()
-                    }
-                }
-                row.addView(gear, LinearLayout.LayoutParams(dp(46), dp(46)))
-            }
-            content.addView(row, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            if (dividerAfter) {
-                val divider = View(this).apply { setBackgroundColor(dividerColor) }
-                content.addView(divider, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
-                ))
-            }
-        }
-
-        addAction(label("Read aloud", "পড়ে শোনান"),
-            { startReadAloud() }, { openVoiceSettings() })
-        val pageJumpRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val pageJumpLabel = TextView(this).apply {
-            text = label("Go to page", "পৃষ্ঠা নম্বরে যান")
-            textSize = 15f
-            gravity = Gravity.CENTER_VERTICAL
-            setTextColor(primaryTextColor)
-            setPadding(dp(10), dp(9), dp(8), dp(9))
-        }
-        pageJumpRow.addView(pageJumpLabel, LinearLayout.LayoutParams(0, dp(40), 1f))
-        val pageJumpInput = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            imeOptions = EditorInfo.IME_ACTION_GO
-            isSingleLine = true
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(dp(4), 0, dp(4), 0)
-            setText((currentPage + 1).toString())
-            setSelectAllOnFocus(true)
-            hint = "1-" + pageCount
-            contentDescription = label("Page number", "পৃষ্ঠা নম্বর")
-        }
-        pageJumpRow.addView(pageJumpInput, LinearLayout.LayoutParams(dp(64), dp(36)))
-        fun jumpToEnteredPage() {
-            val pageNumber = pageJumpInput.text.toString().trim().toIntOrNull()
-            if (pageNumber == null || pageNumber !in 1..pageCount) {
-                pageJumpInput.error = label("Enter a page from 1 to " + pageCount, "১ থেকে " + pageCount + " এর মধ্যে পৃষ্ঠা লিখুন")
-                return
-            }
-            readerOptionsPopup?.dismiss()
-            showPage(pageNumber - 1)
-        }
-        pageJumpInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
-                jumpToEnteredPage()
-                true
-            } else false
-        }
-        val pageJumpButton = Button(this).apply {
-            text = label("Go", "যান")
-            isAllCaps = false
-            textSize = 12f
-            minHeight = dp(32)
-            minimumHeight = dp(32)
-            setPadding(dp(4), 0, dp(4), 0)
-            setOnClickListener { jumpToEnteredPage() }
-        }
-        pageJumpRow.addView(pageJumpButton, LinearLayout.LayoutParams(dp(52), dp(36)).apply {
-            leftMargin = dp(4)
-            rightMargin = dp(6)
-        })
-        content.addView(pageJumpRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        val pageJumpDivider = View(this).apply { setBackgroundColor(dividerColor) }
-        content.addView(pageJumpDivider, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
-        ))
-        addAction(label("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showScrollDialog() })
-        addAction(label("Rotate screen", "স্ক্রিন ঘোরান"), { rotateReaderScreen() })
         val keepScreenAwake = preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
-        addAction(
-            label(
-                if (keepScreenAwake) "Keep screen awake ✓" else "Keep screen awake",
-                if (keepScreenAwake) "স্ক্রিন জাগিয়ে রাখুন ✓" else "স্ক্রিন জাগিয়ে রাখুন"
-            ),
-            {
-                val enabled = !preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
-                preferences.edit().putBoolean(KEY_KEEP_SCREEN_AWAKE, enabled).apply()
-                applyKeepScreenAwakeFlag()
-                toast(
-                    if (preferences.getString("app_language", "en") == "bn") {
-                        if (enabled) "PDF খোলা থাকা অবস্থায় স্ক্রিন চালু থাকবে।"
-                        else "স্ক্রিন জাগিয়ে রাখার বিকল্প বন্ধ করা হয়েছে।"
-                    } else {
-                        if (enabled) "The screen will stay awake while a PDF is open."
-                        else "Keep screen awake is turned off."
-                    }
-                )
-            }
-        )
-        addAction(label("Share PDF", "PDF শেয়ার করুন"), { shareCurrentBook() })
-        addAction(label("Print PDF", "PDF প্রিন্ট করুন"), { printCurrentBook() })
-        addAction(label("Download PDF", "PDF ডাউনলোড"), { downloadCurrentBook() })
-        addAction(label("Set current page as cover", "বর্তমান পৃষ্ঠাটি কভার করুন"), { saveCurrentPageAsCover() })
-        addAction(label("Settings", "সেটিংস"), {
-            startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-        }, dividerAfter = false)
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = false
-            setBackgroundColor(if (dark) Color.rgb(28, 35, 32) else Color.WHITE)
-            addView(content, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        }
-        val popupWidth = minOf(dp(360), resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(240))
-        content.measure(
-            View.MeasureSpec.makeMeasureSpec((popupWidth - dp(8)).coerceAtLeast(dp(1)), View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val availableHeight = (resources.displayMetrics.heightPixels - dp(100)).coerceAtLeast(dp(280))
-        val popupHeight = minOf(content.measuredHeight + dp(8), dp(620), availableHeight).coerceAtLeast(dp(280))
-        val menuPopup = PopupWindow(scroll, popupWidth, popupHeight, true).apply {
-            setBackgroundDrawable(GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(if (dark) Color.rgb(28, 35, 32) else Color.WHITE)
-                setStroke(dp(1), dividerColor)
-            })
-            elevation = dp(12).toFloat()
-            isOutsideTouchable = true
-            setOnDismissListener {
-                readerOptionsPopup = null
-                if (::readerMenuButton.isInitialized) {
-                    readerMenuButton.tag = null
-                    readerMenuButton.text = "⋮"
+        val entries = listOf(
+            ReaderMenuEntry.Action(label("Read aloud", "পড়ে শোনান"), { startReadAloud() }, { openVoiceSettings() }),
+            ReaderMenuEntry.PageJump(pageCount, currentPage) { showPage(it) },
+            ReaderMenuEntry.Action(label("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showScrollDialog() }),
+            ReaderMenuEntry.Action(label("Rotate screen", "স্ক্রিন ঘোরান"), { rotateReaderScreen() }),
+            ReaderMenuEntry.Action(
+                label(
+                    if (keepScreenAwake) "Keep screen awake ✓" else "Keep screen awake",
+                    if (keepScreenAwake) "স্ক্রিন জাগিয়ে রাখুন ✓" else "স্ক্রিন জাগিয়ে রাখুন"
+                ),
+                {
+                    val enabled = !preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
+                    preferences.edit().putBoolean(KEY_KEEP_SCREEN_AWAKE, enabled).apply()
+                    applyKeepScreenAwakeFlag()
+                    toast(
+                        if (bn) {
+                            if (enabled) "PDF খোলা থাকা অবস্থায় স্ক্রিন চালু থাকবে।"
+                            else "স্ক্রিন জাগিয়ে রাখার বিকল্প বন্ধ করা হয়েছে।"
+                        } else {
+                            if (enabled) "The screen will stay awake while a PDF is open."
+                            else "Keep screen awake is turned off."
+                        }
+                    )
                 }
-                showReaderOverlays()
+            ),
+            ReaderMenuEntry.Action(label("Share PDF", "PDF শেয়ার করুন"), { shareCurrentBook() }),
+            ReaderMenuEntry.Action(label("Print PDF", "PDF প্রিন্ট করুন"), { printCurrentBook() }),
+            ReaderMenuEntry.Action(label("Download PDF", "PDF ডাউনলোড"), { downloadCurrentBook() }),
+            ReaderMenuEntry.Action(label("Set current page as cover", "বর্তমান পৃষ্ঠাটি কভার করুন"), { saveCurrentPageAsCover() }),
+            ReaderMenuEntry.Action(label("Settings", "সেটিংস"), {
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+            })
+        )
+        readerOptionsPopup = ReaderMenuPopup.show(this, anchor, entries) {
+            readerOptionsPopup = null
+            if (::readerMenuButton.isInitialized) {
+                readerMenuButton.tag = null
+                readerMenuButton.text = "⋮"
             }
+            showReaderOverlays()
         }
-        readerOptionsPopup = menuPopup
-        menuPopup.showAsDropDown(anchor, 0, dp(4), Gravity.END)
     }
 
     private fun openVoiceSettings() {

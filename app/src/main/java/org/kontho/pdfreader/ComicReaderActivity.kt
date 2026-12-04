@@ -197,7 +197,7 @@ class ComicReaderActivity : ComponentActivity() {
             this, root, BookKind.COMIC, BookFormats.title(bookName),
             ReaderChrome.Handlers(
                 onBack = { finish() },
-                onMenu = { showMenu() },
+                onMenu = { showMenu(it) },
                 actions = actions,
                 isActive = {
                     (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this)) ||
@@ -274,22 +274,26 @@ class ComicReaderActivity : ComponentActivity() {
         chrome.keepVisible()
     }
 
-    private fun showMenu() {
+    private fun showMenu(anchor: View) {
         chrome.pauseHide()
-        ReaderChrome.showMenu(
-            this, tr("Menu", "মেনু"),
-            listOf(
-                (if (narrating) tr("Stop reading aloud", "পড়া বন্ধ করুন") else tr("Read aloud (scans the page text)", "পড়ে শোনান (পৃষ্ঠার লেখা স্ক্যান করে)")) to { toggleNarration() },
-                tr("Go to page…", "পৃষ্ঠায় যান…") to { showGoToPage() },
-                tr("Scroll & gestures…", "স্ক্রল ও জেসচার…") to { showModeDialog() },
-                tr("Rotate screen", "স্ক্রিন ঘোরান") to { rotate() },
-                (if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
-                    else tr("Keep screen awake", "স্ক্রিন জাগিয়ে রাখুন")) to { toggleKeepAwake() },
-                tr("Share book", "বই শেয়ার করুন") to { bookUri?.let { BookSharing.share(this, it, bookName) } },
-                tr("Download book", "বই ডাউনলোড") to { bookUri?.let { BookSharing.download(this, it, bookName) } },
-                tr("Settings", "সেটিংস") to { startActivity(Intent(this, SettingsActivity::class.java)) }
-            )
-        ) { chrome.keepVisible() }
+        val entries = ArrayList<ReaderMenuEntry>()
+        entries += ReaderMenuEntry.Action(
+            if (narrating) tr("Stop reading aloud", "পড়া বন্ধ করুন") else tr("Read aloud (scans the page text)", "পড়ে শোনান (পৃষ্ঠার লেখা স্ক্যান করে)"),
+            { toggleNarration() },
+            { startActivity(Intent(this, VoiceSettingsActivity::class.java)) }
+        )
+        source?.pageCount?.let { count -> entries += ReaderMenuEntry.PageJump(count, currentPage) { goTo(it) } }
+        entries += ReaderMenuEntry.Action(tr("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showModeDialog() })
+        entries += ReaderMenuEntry.Action(tr("Rotate screen", "স্ক্রিন ঘোরান"), { rotate() })
+        entries += ReaderMenuEntry.Action(
+            if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
+            else tr("Keep screen awake", "স্ক্রিন জাগিয়ে রাখুন"),
+            { toggleKeepAwake() }
+        )
+        entries += ReaderMenuEntry.Action(tr("Share book", "বই শেয়ার করুন"), { bookUri?.let { BookSharing.share(this, it, bookName) } })
+        entries += ReaderMenuEntry.Action(tr("Download book", "বই ডাউনলোড"), { bookUri?.let { BookSharing.download(this, it, bookName) } })
+        entries += ReaderMenuEntry.Action(tr("Settings", "সেটিংস"), { startActivity(Intent(this, SettingsActivity::class.java)) })
+        ReaderMenuPopup.show(this, anchor, entries) { chrome.keepVisible() }
     }
 
     private var narrating = false
@@ -473,15 +477,15 @@ class ComicReaderActivity : ComponentActivity() {
     }
 
     private fun fromComicMode(value: String): ScrollMode = when (value) {
-        MODE_RTL -> ScrollMode.RTL
+        MODE_RTL -> ScrollMode.LTR
         MODE_WEBTOON -> ScrollMode.VERTICAL
-        else -> ScrollMode.LTR
+        else -> ScrollMode.RTL
     }
 
     private fun toComicMode(value: ScrollMode): String = when (value) {
-        ScrollMode.RTL -> MODE_RTL
+        ScrollMode.LTR -> MODE_RTL
         ScrollMode.VERTICAL -> MODE_WEBTOON
-        ScrollMode.LTR -> MODE_LTR
+        ScrollMode.RTL -> MODE_LTR
     }
 
     private fun showModeDialog() {

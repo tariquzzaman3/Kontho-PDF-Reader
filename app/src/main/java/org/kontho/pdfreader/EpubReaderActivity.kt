@@ -3,6 +3,7 @@ package org.kontho.pdfreader
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.view.View
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
@@ -92,7 +93,7 @@ class EpubReaderActivity : ComponentActivity() {
         continuous = prefs.getBoolean("epub_continuous", true)
         val legacyHorizontal = (prefs.getString("epub_direction_$bookKey", null)
             ?: prefs.getString("epub_direction", "vertical")) == "horizontal"
-        scrollMode = ReaderScroll.mode(this, bookKey, if (legacyHorizontal) ScrollMode.LTR else ScrollMode.VERTICAL)
+        scrollMode = ReaderScroll.mode(this, bookKey, if (legacyHorizontal) ScrollMode.RTL else ScrollMode.VERTICAL)
         horizontal = scrollMode.horizontal
 
         root = FrameLayout(this)
@@ -434,7 +435,7 @@ class EpubReaderActivity : ComponentActivity() {
             this, root, BookKind.EPUB, book?.title ?: BookFormats.title(bookName),
             ReaderChrome.Handlers(
                 onBack = { finish() },
-                onMenu = { showMenu() },
+                onMenu = { showMenu(it) },
                 actions = actions,
                 isActive = {
                     (it == ReaderAction.READ_ALOUD && narrating && !narrationPaused) ||
@@ -480,24 +481,32 @@ class EpubReaderActivity : ComponentActivity() {
         openWindow(pageWindow.first, position(), null)
     }
 
-    private fun showMenu() {
+    private fun showMenu(anchor: View) {
         chrome.pauseHide()
-
-        val items = ArrayList<Pair<String, () -> Unit>>()
-        items += (if (narrating) tr("Stop reading aloud", "পড়া বন্ধ করুন") else tr("Read aloud", "পড়ে শোনান")) to {
-            if (narrating) stopNarration() else startNarration(fromStart = false)
-        }
-        items += tr("Go to chapter", "অধ্যায়ে যান") to { showContents() }
-        items += tr("Scroll & gestures…", "স্ক্রল ও জেসচার…") to { showDirectionDialog() }
-        items += tr("Rotate screen", "স্ক্রিন ঘোরান") to { rotate() }
-        items += (if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
-            else tr("Keep screen awake", "স্ক্রিন জাগিয়ে রাখুন")) to { toggleKeepAwake() }
-        items += (if (continuous) tr("Continuous scrolling: On", "নিরবচ্ছিন্ন স্ক্রল: চালু")
-            else tr("Continuous scrolling: Off", "নিরবচ্ছিন্ন স্ক্রল: বন্ধ")) to { toggleContinuous() }
-        items += tr("Share book", "বই শেয়ার করুন") to { bookUri?.let { BookSharing.share(this, it, bookName) } }
-        items += tr("Download book", "বই ডাউনলোড") to { bookUri?.let { BookSharing.download(this, it, bookName) } }
-        items += tr("Settings", "সেটিংস") to { startActivity(Intent(this, SettingsActivity::class.java)) }
-        ReaderChrome.showMenu(this, tr("Menu", "মেনু"), items) { chrome.keepVisible() }
+        val entries = listOf(
+            ReaderMenuEntry.Action(
+                if (narrating) tr("Stop reading aloud", "পড়া বন্ধ করুন") else tr("Read aloud", "পড়ে শোনান"),
+                { if (narrating) stopNarration() else startNarration(fromStart = false) },
+                { startActivity(Intent(this, VoiceSettingsActivity::class.java)) }
+            ),
+            ReaderMenuEntry.Action(tr("Go to chapter", "অধ্যায়ে যান"), { showContents() }),
+            ReaderMenuEntry.Action(tr("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showDirectionDialog() }),
+            ReaderMenuEntry.Action(tr("Rotate screen", "স্ক্রিন ঘোরান"), { rotate() }),
+            ReaderMenuEntry.Action(
+                if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
+                else tr("Keep screen awake", "স্ক্রিন জাগিয়ে রাখুন"),
+                { toggleKeepAwake() }
+            ),
+            ReaderMenuEntry.Action(
+                if (continuous) tr("Continuous scrolling: On", "নিরবচ্ছিন্ন স্ক্রল: চালু")
+                else tr("Continuous scrolling: Off", "নিরবচ্ছিন্ন স্ক্রল: বন্ধ"),
+                { toggleContinuous() }
+            ),
+            ReaderMenuEntry.Action(tr("Share book", "বই শেয়ার করুন"), { bookUri?.let { BookSharing.share(this, it, bookName) } }),
+            ReaderMenuEntry.Action(tr("Download book", "বই ডাউনলোড"), { bookUri?.let { BookSharing.download(this, it, bookName) } }),
+            ReaderMenuEntry.Action(tr("Settings", "সেটিংস"), { startActivity(Intent(this, SettingsActivity::class.java)) })
+        )
+        ReaderMenuPopup.show(this, anchor, entries) { chrome.keepVisible() }
     }
 
     private fun showDirectionDialog() {

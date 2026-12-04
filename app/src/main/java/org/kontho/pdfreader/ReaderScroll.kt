@@ -13,12 +13,13 @@ enum class ScrollMode(val id: String, val en: String, val bn: String, val enHint
     ),
     LTR(
         "ltr", "Left to right", "বাঁ থেকে ডানে",
-        "Swipe left for the next page, right for the previous.", "পরের পৃষ্ঠার জন্য বাঁয়ে সোয়াইপ, আগেরটির জন্য ডানে।"
+        "Swipe from left to right for the next page, right to left for the previous (manga, Arabic, Urdu).",
+        "পরের পৃষ্ঠার জন্য বাঁ থেকে ডানে সোয়াইপ, আগেরটির জন্য ডান থেকে বামে (মাঙ্গা, আরবি, উর্দু)।"
     ),
     RTL(
         "rtl", "Right to left", "ডান থেকে বামে",
-        "Swipe right for the next page, left for the previous (manga, Arabic, Urdu).",
-        "পরের পৃষ্ঠার জন্য ডানে সোয়াইপ, আগেরটির জন্য বাঁয়ে (মাঙ্গা, আরবি, উর্দু)।"
+        "Swipe from right to left for the next page, left to right for the previous.",
+        "পরের পৃষ্ঠার জন্য ডান থেকে বামে সোয়াইপ, আগেরটির জন্য বাঁ থেকে ডানে।"
     );
 
     val horizontal: Boolean get() = this != VERTICAL
@@ -35,7 +36,7 @@ object PageTurn {
     fun tapStep(mode: ScrollMode, x: Float, y: Float, width: Int, height: Int): Int {
         val (pos, size) = if (mode.horizontal) x to width else y to height
         if (size <= 0) return 0
-        val forward = if (mode == ScrollMode.RTL) -1 else 1
+        val forward = if (mode == ScrollMode.LTR) -1 else 1
         return when {
             pos < size / 3f -> -forward
             pos > size * 2f / 3f -> forward
@@ -46,7 +47,7 @@ object PageTurn {
     fun swipeStep(mode: ScrollMode, dx: Float, dy: Float, minDistance: Float): Int {
         if (!mode.horizontal) return 0
         if (kotlin.math.abs(dx) < minDistance || kotlin.math.abs(dx) < kotlin.math.abs(dy) * 1.5f) return 0
-        val forward = if (mode == ScrollMode.RTL) 1 else -1
+        val forward = if (mode == ScrollMode.LTR) 1 else -1
         return if (dx * forward > 0) 1 else -1
     }
 }

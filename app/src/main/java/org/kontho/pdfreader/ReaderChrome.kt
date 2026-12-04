@@ -289,15 +289,6 @@ class ReaderChrome(
     companion object {
         const val HIDE_MS = 4_000L
 
-        fun showMenu(activity: Activity, title: String, items: List<Pair<String, () -> Unit>>, onClosed: () -> Unit = {}) {
-            KDialog(activity)
-                .setTitle(title)
-                .setSingleChoiceItems(items.map { it.first }.toTypedArray(), -1) { _, which -> items[which].second() }
-                .setOnCancelListener { onClosed() }
-                .setNegativeButton(if (Ui.isBangla(activity)) "বন্ধ" else "Close") { _, _ -> onClosed() }
-                .show()
-        }
-
         fun showThemeDialog(activity: Activity, onChosen: (String) -> Unit) {
             val themes = ReaderTheme.ALL
             val current = ReaderTheme.current(activity)
