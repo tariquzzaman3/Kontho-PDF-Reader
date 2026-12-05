@@ -81,6 +81,7 @@ class ComicReaderActivity : ComponentActivity() {
 
         root = FrameLayout(this).apply { setBackgroundColor(ReaderTheme.pageBackground(this@ComicReaderActivity)) }
         setContentView(root)
+        ReaderComfort.install(this)
         loadingLabel = Ui.text(this, tr("Opening…", "খোলা হচ্ছে…"), 16f, Color.WHITE).apply { gravity = Gravity.CENTER }
         root.addView(loadingLabel, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
@@ -283,6 +284,12 @@ class ComicReaderActivity : ComponentActivity() {
             { startActivity(Intent(this, VoiceSettingsActivity::class.java)) }
         )
         source?.pageCount?.let { count -> entries += ReaderMenuEntry.PageJump(count, currentPage) { goTo(it) } }
+        entries += ReaderMenuEntry.Action(tr("Bookmarks…", "বুকমার্ক…"), { showBookmarks() })
+        entries += ReaderMenuEntry.Action(tr("Reading colours & comfort…", "পড়ার রং ও আরাম…"), { showTheme() })
+        entries += ReaderMenuEntry.Action(tr("Sleep timer…", "স্লিপ টাইমার…"), {
+            chrome.pauseHide()
+            SleepTimer.showDialog(this, { stopNarration() }) { chrome.keepVisible() }
+        })
         entries += ReaderMenuEntry.Action(tr("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showModeDialog() })
         entries += ReaderMenuEntry.Action(tr("Rotate screen", "স্ক্রিন ঘোরান"), { rotate() })
         entries += ReaderMenuEntry.Action(
@@ -488,6 +495,15 @@ class ComicReaderActivity : ComponentActivity() {
         ScrollMode.RTL -> MODE_LTR
     }
 
+    private fun showBookmarks() {
+        val count = source?.pageCount ?: return
+        chrome.pauseHide()
+        ReaderBookmarksDialog.show(
+            this, bookKey, tr("Page ${currentPage + 1}", "পৃষ্ঠা ${currentPage + 1}"), "c:$currentPage",
+            { item -> item.position.removePrefix("c:").toIntOrNull()?.let { goTo(it.coerceIn(0, count - 1)) } }
+        ) { chrome.keepVisible() }
+    }
+
     private fun showModeDialog() {
         chrome.pauseHide()
         ReaderScroll.showDialog(this, fromComicMode(mode), { chosen ->
@@ -535,6 +551,7 @@ class ComicReaderActivity : ComponentActivity() {
 
     private fun setPage(page: Int) {
         currentPage = page
+        source?.pageCount?.let { ReadingProgress.set(this, bookKey, ReadingProgress.pageFraction(page, it), page) }
         updatePageLabel()
         if (::seek.isInitialized && seek.progress != page) {
             updatingSeek = true
@@ -655,6 +672,7 @@ class ComicReaderActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        SleepTimer.cancel()
         handler.removeCallbacksAndMessages(null)
         narrationRun++
         tts?.stop()

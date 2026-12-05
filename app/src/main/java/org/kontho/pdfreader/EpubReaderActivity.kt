@@ -98,6 +98,7 @@ class EpubReaderActivity : ComponentActivity() {
 
         root = FrameLayout(this)
         setContentView(root)
+        ReaderComfort.install(this)
         applyThemeColors()
         loadingLabel = Ui.text(this, tr("Opening…", "খোলা হচ্ছে…"), 16f, ReaderTheme.textColors(this).text)
             .apply { gravity = Gravity.CENTER }
@@ -490,6 +491,10 @@ class EpubReaderActivity : ComponentActivity() {
                 { startActivity(Intent(this, VoiceSettingsActivity::class.java)) }
             ),
             ReaderMenuEntry.Action(tr("Go to chapter", "অধ্যায়ে যান"), { showContents() }),
+            ReaderMenuEntry.Action(tr("Search in book…", "বইয়ে খুঁজুন…"), { startBookSearch() }),
+            ReaderMenuEntry.Action(tr("Bookmarks & highlights…", "বুকমার্ক ও হাইলাইট…"), { showBookmarks() }),
+            ReaderMenuEntry.Action(tr("Reading colours & comfort…", "পড়ার রং ও আরাম…"), { showTheme() }),
+            ReaderMenuEntry.Action(tr("Sleep timer…", "স্লিপ টাইমার…"), { showSleepTimer() }),
             ReaderMenuEntry.Action(tr("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showDirectionDialog() }),
             ReaderMenuEntry.Action(tr("Rotate screen", "স্ক্রিন ঘোরান"), { rotate() }),
             ReaderMenuEntry.Action(
@@ -507,6 +512,68 @@ class EpubReaderActivity : ComponentActivity() {
             ReaderMenuEntry.Action(tr("Settings", "সেটিংস"), { startActivity(Intent(this, SettingsActivity::class.java)) })
         )
         ReaderMenuPopup.show(this, anchor, entries) { chrome.keepVisible() }
+    }
+
+    private fun saveReadingProgress() {
+        val opened = book ?: return
+        val total = sizes.sum().coerceAtLeast(1L)
+        val ratio = position()
+        val here = EpubWindow.chapterAt(sizes, pageWindow, ratio).coerceIn(0, (sizes.size - 1).coerceAtLeast(0))
+        val before = sizes.take(here).sum()
+        var fraction = before.toFloat() / total
+        if (here >= opened.spine.size - 1) fraction = maxOf(fraction, ratio)
+        ReadingProgress.set(this, bookKey, fraction)
+    }
+
+    private fun showSleepTimer() {
+        chrome.pauseHide()
+        SleepTimer.showDialog(this, { stopNarration() }) { chrome.keepVisible() }
+    }
+
+    private fun showBookmarks() {
+        val opened = book ?: return
+        chrome.pauseHide()
+        val chapterIndex = currentChapter()
+        val title = opened.chapterTitle(opened.spine[chapterIndex.coerceIn(0, opened.spine.size - 1)])
+            ?: tr("Section ${chapterIndex + 1}", "অংশ ${chapterIndex + 1}")
+        ReaderBookmarksDialog.show(
+            this, bookKey, title, "e:${pageWindow.first}:${position()}",
+            { item ->
+                val parts = item.position.removePrefix("e:").split(':')
+                val first = parts.getOrNull(0)?.toIntOrNull()
+                val ratio = parts.getOrNull(1)?.toFloatOrNull()
+                if (first != null) openWindow(first, ratio, null)
+            }
+        ) { chrome.keepVisible() }
+    }
+
+    private fun startBookSearch() {
+        val opened = book ?: return
+        chrome.pauseHide()
+        BookSearchUi.promptQuery(this, { query ->
+            toast(tr("Searching…", "খোঁজা হচ্ছে…"))
+            Thread {
+                val hits = ArrayList<SearchHit>()
+                var truncated = false
+                for ((index, path) in opened.spine.withIndex()) {
+                    val html = opened.read(path)?.let { String(it, Charsets.UTF_8) }.orEmpty()
+                    val text = EpubText.paragraphs(html, Int.MAX_VALUE).joinToString("\n")
+                    val label = opened.chapterTitle(path) ?: tr("Section ${index + 1}", "অংশ ${index + 1}")
+                    hits += BookSearchUi.findHits(text, query, label, "c:$index", 4)
+                    if (hits.size >= 200) {
+                        truncated = true
+                        break
+                    }
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    BookSearchUi.showResults(
+                        this, query, hits, truncated,
+                        { hit -> hit.position.removePrefix("c:").toIntOrNull()?.let { goToChapter(it) } }
+                    ) { chrome.keepVisible() }
+                }
+            }.start()
+        }) { chrome.keepVisible() }
     }
 
     private fun showDirectionDialog() {
@@ -599,7 +666,7 @@ class EpubReaderActivity : ComponentActivity() {
         val reading = (chapterOverride ?: currentChapter()).coerceIn(0, opened.spine.size - 1)
         narrationChapter = reading
         val html = opened.read(opened.spine[reading])?.let { String(it, Charsets.UTF_8) }.orEmpty()
-        val segments = EpubText.paragraphs(html)
+        val segments = ReadAloudFilter.clean(this, EpubText.paragraphs(html))
         if (segments.isEmpty()) {
 
             if (narrating && reading < opened.spine.size - 1) {
@@ -754,11 +821,13 @@ class EpubReaderActivity : ComponentActivity() {
         super.onPause()
         if (book != null && ::web.isInitialized) {
             prefs.edit().putString("epub_pos_$bookKey", "${pageWindow.first}:${position()}").apply()
+            saveReadingProgress()
         }
         if (narrating && !narrationPaused) pauseNarration()
     }
 
     override fun onDestroy() {
+        SleepTimer.cancel()
         stopNarration()
         tts?.shutdown()
         tts = null

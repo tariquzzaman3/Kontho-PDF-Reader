@@ -21,7 +21,7 @@ import kotlin.concurrent.thread
 object MmsInstaller {
     const val PACK_URL = "https://huggingface.co/datasets/Mr66/itantra-packs/resolve/main/bn-tts.itpack"
 
-    val PACK_SHA256: String? = null
+    val PACK_SHA256: String? = "86a77367cafcce819c23eace63d72ad438f76abf632ffdc3e8795a0efd754cbe"
 
     const val APPROX_PACK_BYTES = 114L * 1024L * 1024L
     private const val MIN_FREE_BYTES = 330L * 1024L * 1024L

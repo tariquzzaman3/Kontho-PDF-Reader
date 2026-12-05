@@ -289,20 +289,6 @@ class ReaderChrome(
     companion object {
         const val HIDE_MS = 4_000L
 
-        fun showThemeDialog(activity: Activity, onChosen: (String) -> Unit) {
-            val themes = ReaderTheme.ALL
-            val current = ReaderTheme.current(activity)
-            KDialog(activity)
-                .setTitle(if (Ui.isBangla(activity)) "পড়ার রং" else "Reading colours")
-                .setSingleChoiceItems(
-                    themes.map { ReaderTheme.label(activity, it) }.toTypedArray(),
-                    themes.indexOf(current).coerceAtLeast(0)
-                ) { _, which ->
-                    ReaderTheme.save(activity, themes[which])
-                    onChosen(themes[which])
-                }
-                .setNegativeButton(if (Ui.isBangla(activity)) "বন্ধ" else "Close", null)
-                .show()
-        }
+        fun showThemeDialog(activity: Activity, onChosen: (String) -> Unit) = ReaderColorDialog.show(activity, onChosen)
     }
 }
