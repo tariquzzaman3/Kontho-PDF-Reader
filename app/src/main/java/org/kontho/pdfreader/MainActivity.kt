@@ -2720,9 +2720,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 BookSearchUi.showResults(
                     this, query, hits, truncated,
                     { hit -> hit.position.removePrefix("p:").toIntOrNull()?.let { showPage(it) } },
-                    { showReaderOverlays() },
                     { runPdfOcrSearch(book, query) }
-                )
+                ) { showReaderOverlays() }
             }
         }
     }

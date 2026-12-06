@@ -62,7 +62,7 @@ object BookSearchUi {
         input.requestFocus()
     }
 
-    fun showResults(activity: Activity, query: String, hits: List<SearchHit>, truncated: Boolean, onJump: (SearchHit) -> Unit, onClosed: () -> Unit, onOcr: (() -> Unit)? = null) {
+    fun showResults(activity: Activity, query: String, hits: List<SearchHit>, truncated: Boolean, onJump: (SearchHit) -> Unit, onOcr: (() -> Unit)? = null, onClosed: () -> Unit) {
         val bn = Ui.isBangla(activity)
         val palette = Ui.palette(activity)
         fun dp(v: Int) = Ui.dp(activity, v)
