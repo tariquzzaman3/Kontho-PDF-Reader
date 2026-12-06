@@ -429,6 +429,8 @@ class EpubReaderActivity : ComponentActivity() {
         actions[ReaderAction.CONTENTS] = { showContents() }
         actions[ReaderAction.TEXT_SIZE] = { showTextDialog() }
         actions[ReaderAction.THEME] = { showTheme() }
+        actions[ReaderAction.BOOKMARKS] = { showBookmarks() }
+        actions[ReaderAction.SLEEP_TIMER] = { showSleepTimer() }
         actions[ReaderAction.DIRECTION] = { showDirectionDialog() }
         actions[ReaderAction.KEEP_AWAKE] = { toggleKeepAwake() }
         actions[ReaderAction.SETTINGS] = { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -440,6 +442,7 @@ class EpubReaderActivity : ComponentActivity() {
                 actions = actions,
                 isActive = {
                     (it == ReaderAction.READ_ALOUD && narrating && !narrationPaused) ||
+                        (it == ReaderAction.SLEEP_TIMER && SleepTimer.active()) ||
                         (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this))
                 }
             )
@@ -492,10 +495,6 @@ class EpubReaderActivity : ComponentActivity() {
             ),
             ReaderMenuEntry.Action(tr("Go to chapter", "অধ্যায়ে যান"), { showContents() }),
             ReaderMenuEntry.Action(tr("Search in book…", "বইয়ে খুঁজুন…"), { startBookSearch() }),
-            ReaderMenuEntry.Action(tr("Bookmarks & highlights…", "বুকমার্ক ও হাইলাইট…"), { showBookmarks() }),
-            ReaderMenuEntry.Action(tr("Reading colours & comfort…", "পড়ার রং ও আরাম…"), { showTheme() }),
-            ReaderMenuEntry.Action(tr("Sleep timer…", "স্লিপ টাইমার…"), { showSleepTimer() }),
-            ReaderMenuEntry.Action(tr("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showDirectionDialog() }),
             ReaderMenuEntry.Action(tr("Rotate screen", "স্ক্রিন ঘোরান"), { rotate() }),
             ReaderMenuEntry.Action(
                 if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
@@ -527,7 +526,7 @@ class EpubReaderActivity : ComponentActivity() {
 
     private fun showSleepTimer() {
         chrome.pauseHide()
-        SleepTimer.showDialog(this, { stopNarration() }) { chrome.keepVisible() }
+        SleepTimer.showDialog(this, true, { stopNarration() }) { chrome.keepVisible() }
     }
 
     private fun showBookmarks() {
@@ -765,6 +764,10 @@ class EpubReaderActivity : ComponentActivity() {
 
     private fun onChapterNarrated() {
         val opened = book ?: return
+        if (narrating && SleepTimer.unitFinished()) {
+            stopNarration()
+            return
+        }
         if (narrating && !narrationPaused && narrationChapter < opened.spine.size - 1) {
             continueWithChapter(narrationChapter + 1)
         } else {

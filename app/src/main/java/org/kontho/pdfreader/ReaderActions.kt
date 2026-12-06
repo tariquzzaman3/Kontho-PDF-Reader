@@ -17,6 +17,8 @@ enum class ReaderAction(val id: String, val icon: Int, val en: String, val bn: S
     SHARE("share", R.drawable.ic_share, "Share", "শেয়ার"),
     DOWNLOAD("download", R.drawable.ic_download, "Download", "ডাউনলোড"),
     CONTENTS("contents", R.drawable.ic_book, "Contents", "সূচিপত্র"),
+    BOOKMARKS("bookmarks", R.drawable.ic_bookmark, "Bookmarks & highlights", "বুকমার্ক ও হাইলাইট"),
+    SLEEP_TIMER("sleep_timer", R.drawable.ic_sleep, "Sleep timer", "স্লিপ টাইমার"),
     COMMENTS("comments", R.drawable.ic_comment, "Comments", "মন্তব্য"),
     TEXT_SIZE("text_size", R.drawable.ic_text_size, "Text size / zoom", "লেখার আকার / জুম"),
     THEME("theme", R.drawable.ic_theme, "Reading colours", "পড়ার রং"),
@@ -75,11 +77,11 @@ class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
 
     companion object {
         val DEFAULT = ReaderLayout(mapOf(
-            ReaderZone.LEFT to listOf(ReaderAction.CONTENTS, ReaderAction.COMMENTS, ReaderAction.TEXT_SIZE),
+            ReaderZone.LEFT to listOf(ReaderAction.CONTENTS, ReaderAction.BOOKMARKS, ReaderAction.COMMENTS, ReaderAction.TEXT_SIZE),
             ReaderZone.BOTTOM to listOf(
-                ReaderAction.READ_ALOUD, ReaderAction.ROTATE, ReaderAction.SHARE, ReaderAction.DOWNLOAD
+                ReaderAction.READ_ALOUD, ReaderAction.SLEEP_TIMER, ReaderAction.ROTATE, ReaderAction.SHARE, ReaderAction.DOWNLOAD
             ),
-            ReaderZone.RIGHT to listOf(ReaderAction.THEME)
+            ReaderZone.RIGHT to listOf(ReaderAction.THEME, ReaderAction.DIRECTION)
         ))
 
         fun parse(text: String?): ReaderLayout {
@@ -106,10 +108,22 @@ class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
         private const val KEY = "reader_layout"
         private const val LEGACY_KEY = "reader_buttons"
 
+        private const val MIGRATED = "reader_layout_added_v2"
+
         fun load(context: Context): ReaderLayout {
             val prefs = context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE)
-            prefs.getString(KEY, null)?.let { return parse(it) }
-            return fromLegacyBottom(prefs.getString(LEGACY_KEY, null))
+            val saved = prefs.getString(KEY, null)
+            val legacy = prefs.getString(LEGACY_KEY, null)
+            if ((saved != null || legacy != null) && !prefs.getBoolean(MIGRATED, false)) {
+                var layout = if (saved != null) parse(saved) else fromLegacyBottom(legacy)
+                if (layout.zoneOf(ReaderAction.BOOKMARKS) == null) layout = layout.place(ReaderAction.BOOKMARKS, ReaderZone.LEFT)
+                if (layout.zoneOf(ReaderAction.SLEEP_TIMER) == null) layout = layout.place(ReaderAction.SLEEP_TIMER, ReaderZone.BOTTOM)
+                if (layout.zoneOf(ReaderAction.DIRECTION) == null) layout = layout.place(ReaderAction.DIRECTION, ReaderZone.RIGHT)
+                prefs.edit().putString(KEY, layout.serialize()).putBoolean(MIGRATED, true).apply()
+                return layout
+            }
+            saved?.let { return parse(it) }
+            return fromLegacyBottom(legacy)
         }
 
         fun save(context: Context, layout: ReaderLayout) {

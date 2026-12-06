@@ -62,7 +62,7 @@ object BookSearchUi {
         input.requestFocus()
     }
 
-    fun showResults(activity: Activity, query: String, hits: List<SearchHit>, truncated: Boolean, onJump: (SearchHit) -> Unit, onClosed: () -> Unit) {
+    fun showResults(activity: Activity, query: String, hits: List<SearchHit>, truncated: Boolean, onJump: (SearchHit) -> Unit, onClosed: () -> Unit, onOcr: (() -> Unit)? = null) {
         val bn = Ui.isBangla(activity)
         val palette = Ui.palette(activity)
         fun dp(v: Int) = Ui.dp(activity, v)
@@ -94,11 +94,14 @@ object BookSearchUi {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
         }
         val note = if (truncated) (if (bn) " · প্রথম ${hits.size}টি দেখানো হচ্ছে" else " · showing the first ${hits.size}") else ""
-        dialog = KDialog(activity)
+        val builder = KDialog(activity)
             .setTitle((if (bn) "ফলাফল: " else "Results: ") + hits.size + note)
             .setView(ScrollView(activity).apply { addView(list) })
             .setOnCancelListener { onClosed() }
             .setNegativeButton(if (bn) "বন্ধ" else "Close") { _, _ -> onClosed() }
-            .show()
+        if (onOcr != null) {
+            builder.setNeutralButton(if (bn) "স্ক্যান করা লেখায় খুঁজুন" else "Search scanned text") { _, _ -> onOcr() }
+        }
+        dialog = builder.show()
     }
 }

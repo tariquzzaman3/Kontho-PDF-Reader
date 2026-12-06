@@ -9,7 +9,7 @@ class ReaderLayoutTest {
     @Test
     fun defaultKeepsSideButtonsWhereTheyWere() {
         val d = ReaderLayout.DEFAULT
-        assertEquals(listOf(ReaderAction.THEME), d.inZone(ReaderZone.RIGHT))
+        assertEquals(listOf(ReaderAction.THEME, ReaderAction.DIRECTION), d.inZone(ReaderZone.RIGHT))
         assertEquals(ReaderAction.CONTENTS, d.inZone(ReaderZone.LEFT).first())
         assertEquals(ReaderAction.READ_ALOUD, d.inZone(ReaderZone.BOTTOM).first())
     }
@@ -87,5 +87,15 @@ class BookFoldersTest {
     fun parseDropsBlanksAndDuplicates() {
         assertEquals(listOf("a", "b"), BookFolders.parse("a\n\n b \na\n"))
         assertEquals(emptyList<String>(), BookFolders.parse(null))
+    }
+}
+
+class ReaderLayoutNewButtonsTest {
+    @Test
+    fun defaultHasBookmarksSleepTimerAndDirection() {
+        val d = ReaderLayout.DEFAULT
+        assertEquals(ReaderZone.LEFT, d.zoneOf(ReaderAction.BOOKMARKS))
+        assertEquals(ReaderZone.BOTTOM, d.zoneOf(ReaderAction.SLEEP_TIMER))
+        assertEquals(ReaderZone.RIGHT, d.zoneOf(ReaderAction.DIRECTION))
     }
 }

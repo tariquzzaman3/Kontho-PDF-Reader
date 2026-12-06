@@ -23,6 +23,17 @@ object ReadingProgress {
 
     fun lastRead(context: Context, bookKey: String): Long = prefs(context).getLong("t_$bookKey", 0L)
 
+    fun dismiss(context: Context, bookKey: String) {
+        prefs(context).edit().putLong("x_$bookKey", System.currentTimeMillis()).apply()
+    }
+
+    fun inContinueList(context: Context, bookKey: String): Boolean {
+        val fraction = fraction(context, bookKey)
+        if (fraction < 0f || fraction >= DONE) return false
+        val read = lastRead(context, bookKey)
+        return read > 0L && read > prefs(context).getLong("x_$bookKey", 0L)
+    }
+
     fun percent(fraction: Float): Int = Math.round(fraction.coerceIn(0f, 1f) * 100f)
 
     fun state(fraction: Float): String = when {

@@ -495,6 +495,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         header.addView(titleColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         header.addView(
+            Ui.iconButton(this, palette, R.drawable.ic_search, label("Search books", "বই খুঁজুন")) {
+                toggleSearchRow()
+            },
+            LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) }
+        )
+        header.addView(
             Ui.iconButton(this, palette, R.drawable.ic_tune, label("Settings", "সেটিংস")) {
                 startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
             },
@@ -518,17 +524,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             setOnClickListener { toggleFolderMode() }
         }
         updateViewButton()
-        val searchButton = Ui.text(this, "🔍", 14f, palette.accent, bold = true).apply {
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            background = Ui.rippleShape(palette.accentSoft, dp(16).toFloat(), palette.ripple)
-            isClickable = true
-            isFocusable = true
-            contentDescription = label("Search books", "বই খুঁজুন")
-            setOnClickListener { toggleSearchRow() }
-        }
-        sortRow.addView(searchButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginEnd = dp(6) })
         filterButton = Ui.text(this, "", 13f, palette.accent, bold = true).apply {
             setPadding(dp(12), dp(7), dp(12), dp(7))
             background = Ui.rippleShape(palette.accentSoft, dp(16).toFloat(), palette.ripple)
@@ -536,23 +531,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             isFocusable = true
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setOnClickListener { showFilterMenu() }
+            setOnClickListener { showSortFilterDialog() }
         }
         updateFilterButton()
-        sortRow.addView(filterButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginEnd = dp(6) })
         sortRow.addView(viewButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = dp(6) })
-        val sortButton = Ui.text(this, label("Sort ▾", "সাজান ▾"), 13f, palette.accent, bold = true).apply {
-            setPadding(dp(14), dp(7), dp(14), dp(7))
-            background = Ui.rippleShape(palette.accentSoft, dp(16).toFloat(), palette.ripple)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { showSortMenu(this) }
-        }
-        sortRow.addView(sortButton, LinearLayout.LayoutParams(
+        sortRow.addView(filterButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         root.addView(sortRow, LinearLayout.LayoutParams(
@@ -580,6 +565,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         searchInput.tag = "library_search_input"
         searchRow.addView(searchInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        searchRow.addView(Ui.text(this, "✕", 18f, palette.accent, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            isClickable = true
+            isFocusable = true
+            contentDescription = label("Close search", "সার্চ বন্ধ করুন")
+            setOnClickListener { toggleSearchRow() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(searchRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(6) })
@@ -655,34 +648,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             insets
         }
         ViewCompat.requestApplyInsets(root)
-    }
-
-    private fun showSortMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        val prefs = preferences
-        val field = prefs.getString("sort_field", "name") ?: "name"
-        val descending = prefs.getBoolean("sort_descending", false)
-        val bn = prefs.getString("app_language", "en") == "bn"
-        val names = if (bn) arrayOf("নাম: শুরু থেকে শেষ", "নাম: শেষ থেকে শুরু", "তারিখ · নতুন আগে", "তারিখ · পুরোনো আগে")
-            else arrayOf("Name · A–Z", "Name · Z–A", "Date · newest first", "Date · oldest first")
-        popup.menu.add(0, 0, 0, names[0] + if (field == "name" && !descending) " ✓" else "")
-        popup.menu.add(0, 1, 1, names[1] + if (field == "name" && descending) " ✓" else "")
-        popup.menu.add(0, 2, 2, names[2] + if (field == "date" && descending) " ✓" else "")
-        popup.menu.add(0, 3, 3, names[3] + if (field == "date" && !descending) " ✓" else "")
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                0 -> prefs.edit().putString("sort_field", "name").putBoolean("sort_descending", false).apply()
-                1 -> prefs.edit().putString("sort_field", "name").putBoolean("sort_descending", true).apply()
-                2 -> prefs.edit().putString("sort_field", "date").putBoolean("sort_descending", true).apply()
-                3 -> prefs.edit().putString("sort_field", "date").putBoolean("sort_descending", false).apply()
-                else -> return@setOnMenuItemClickListener false
-            }
-            sortBooksInMemory()
-            renderBookGrid()
-            settingsSnapshot = currentSettingsSnapshot()
-            true
-        }
-        popup.show()
     }
 
     private fun sortBooksInMemory() {
@@ -919,7 +884,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             })
             return
         }
-        if (folderMode() == "all" && !libraryFilter.active) addContinueReadingRow()
+        if (!libraryFilter.active && (folderMode() == "all" || folderPath.isEmpty())) addContinueReadingRow()
         renderByMode()
     }
 
@@ -970,27 +935,64 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun updateFilterButton() {
         if (!::filterButton.isInitialized) return
-        filterButton.text = if (libraryFilter.kind == LibraryFilter.ALL) tr("Filter ▾", "ফিল্টার ▾")
-            else filterLabel(libraryFilter.kind) + " ▾"
+        filterButton.text = if (libraryFilter.kind == LibraryFilter.ALL) tr("Sort & filter ▾", "সাজান ও ফিল্টার ▾")
+            else filterLabel(libraryFilter.kind) + " · " + tr("Sort & filter ▾", "সাজান ও ফিল্টার ▾")
     }
 
-    private fun showFilterMenu() {
+    private fun showSortFilterDialog() {
+        val pal = Ui.palette(this)
+        val field = preferences.getString("sort_field", "name") ?: "name"
+        val descending = preferences.getBoolean("sort_descending", false)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var dialog: android.app.Dialog? = null
+        fun heading(text: String, first: Boolean = false) = box.addView(
+            Ui.text(this, text, 13f, pal.accent, bold = true).apply { setPadding(dp(4), if (first) 0 else dp(14), 0, dp(4)) }
+        )
+        fun option(text: String, selected: Boolean, action: () -> Unit) = box.addView(
+            Ui.text(this, (if (selected) "✓  " else "     ") + text, 15f, if (selected) pal.accent else pal.text, bold = selected).apply {
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                isClickable = true
+                isFocusable = true
+                background = Ui.rippleShape(Color.TRANSPARENT, dp(10).toFloat(), pal.ripple)
+                setOnClickListener {
+                    dialog?.dismiss()
+                    action()
+                }
+            }
+        )
+        heading(tr("Sort", "সাজান"), true)
+        val sorts = listOf(
+            Triple(tr("Name · A–Z", "নাম: শুরু থেকে শেষ"), "name", false),
+            Triple(tr("Name · Z–A", "নাম: শেষ থেকে শুরু"), "name", true),
+            Triple(tr("Date · newest first", "তারিখ · নতুন আগে"), "date", true),
+            Triple(tr("Date · oldest first", "তারিখ · পুরোনো আগে"), "date", false)
+        )
+        sorts.forEach { (name, f, d) ->
+            option(name, field == f && descending == d) {
+                preferences.edit().putString("sort_field", f).putBoolean("sort_descending", d).apply()
+                sortBooksInMemory()
+                renderBookGrid()
+                settingsSnapshot = currentSettingsSnapshot()
+            }
+        }
+        heading(tr("Show", "দেখান"))
         val kinds = ArrayList<String>()
         kinds += listOf(LibraryFilter.ALL, LibraryFilter.FAVOURITES, LibraryFilter.IN_PROGRESS, LibraryFilter.UNREAD, LibraryFilter.FINISHED)
         kinds += listOf("pdf", "epub", "docx", "txt", "comic").map { LibraryFilter.FORMAT_PREFIX + it }
         kinds += BookShelf.collections(this).keys.map { LibraryFilter.COLLECTION_PREFIX + it }
-        val labels = kinds.map { filterLabel(it) } + tr("＋ New collection…", "＋ নতুন সংগ্রহ…")
-        KDialog(this)
-            .setTitle(tr("Show", "দেখান"))
-            .setSingleChoiceItems(labels.toTypedArray(), kinds.indexOf(libraryFilter.kind).coerceAtLeast(0)) { dialog, which ->
-                dialog.dismiss()
-                if (which < kinds.size) {
-                    libraryFilter = libraryFilter.copy(kind = kinds[which])
-                    folderPath = emptyList()
-                    updateFilterButton()
-                    renderBookGrid()
-                } else promptNewCollection(null)
+        kinds.forEach { kind ->
+            option(filterLabel(kind), libraryFilter.kind == kind) {
+                libraryFilter = libraryFilter.copy(kind = kind)
+                folderPath = emptyList()
+                updateFilterButton()
+                renderBookGrid()
             }
+        }
+        option(tr("＋ New collection / category…", "＋ নতুন সংগ্রহ / বিভাগ…"), false) { promptNewCollection(null) }
+        val scroll = ScrollView(this).apply { addView(box) }
+        dialog = KDialog(this)
+            .setTitle(tr("Sort & filter", "সাজান ও ফিল্টার"))
+            .setView(scroll)
             .setNegativeButton(tr("Close", "বন্ধ"), null)
             .show()
     }
@@ -998,12 +1000,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun promptNewCollection(book: Book?) {
         val input = EditText(this).apply {
             isSingleLine = true
-            hint = tr("Collection name", "সংগ্রহের নাম")
+            hint = tr("Collection / category name", "সংগ্রহ / বিভাগের নাম")
             setTextColor(Ui.palette(this@MainActivity).text)
             setHintTextColor(Ui.palette(this@MainActivity).textMuted)
         }
         KDialog(this)
-            .setTitle(tr("New collection", "নতুন সংগ্রহ"))
+            .setTitle(tr("New collection / category", "নতুন সংগ্রহ / বিভাগ"))
             .setView(input)
             .setNegativeButton(tr("Cancel", "বাতিল"), null)
             .setPositiveButton(tr("Create", "তৈরি করুন")) { _, _ ->
@@ -1045,13 +1047,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             list.addView(row)
         }
         KDialog(this)
-            .setTitle(tr("Collections", "সংগ্রহ"))
+            .setTitle(tr("Collection / category", "সংগ্রহ / বিভাগ"))
             .setView(ScrollView(this).apply { addView(list) })
             .setPositiveButton(tr("Done", "সম্পন্ন")) { _, _ -> renderBookGrid() }
             .setNeutralButton(tr("＋ New", "＋ নতুন")) { _, _ -> promptNewCollection(book) }
             .setNegativeButton(tr("Delete one…", "একটি মুছুন…")) { _, _ ->
                 KDialog(this)
-                    .setTitle(tr("Delete which collection?", "কোন সংগ্রহ মুছবেন?"))
+                    .setTitle(tr("Delete which collection / category?", "কোন সংগ্রহ / বিভাগ মুছবেন?"))
                     .setSingleChoiceItems(names.toTypedArray(), -1) { dialog, which ->
                         dialog.dismiss()
                         BookShelf.delete(this, names[which])
@@ -1089,7 +1091,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun addContinueReadingRow() {
         val recent = books
             .map { it to ReadingProgress.fraction(this, BookFormats.key(it.uri)) }
-            .filter { it.second > 0.01f && it.second < ReadingProgress.DONE }
+            .filter { ReadingProgress.inContinueList(this, BookFormats.key(it.first.uri)) }
             .sortedByDescending { ReadingProgress.lastRead(this, BookFormats.key(it.first.uri)) }
             .take(8)
             .map { it.first }
@@ -1114,7 +1116,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 setImageResource(android.R.drawable.ic_menu_gallery)
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }
-            tile.addView(image, LinearLayout.LayoutParams(dp(84), dp(116)))
+            val cover = FrameLayout(this)
+            cover.addView(image, FrameLayout.LayoutParams(dp(84), dp(116)))
+            cover.addView(Ui.text(this, "✕", 12f, Color.WHITE, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = Ui.shape(0xB3000000.toInt(), dp(11).toFloat(), 0, 0)
+                contentDescription = tr("Remove from continue reading", "চালিয়ে যাওয়া থেকে সরান")
+                setOnClickListener {
+                    ReadingProgress.dismiss(this@MainActivity, BookFormats.key(book.uri))
+                    renderBookGrid()
+                }
+            }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { topMargin = dp(4); marginEnd = dp(4) })
+            tile.addView(cover, LinearLayout.LayoutParams(dp(84), dp(116)))
             progressStrip(book)?.let { tile.addView(it, LinearLayout.LayoutParams(dp(84), dp(3)).apply { topMargin = dp(4) }) }
             tile.addView(Ui.text(this, BookFormats.title(book.name), 11.5f, pal.text).apply {
                 maxLines = 2
@@ -2457,6 +2470,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         actions[ReaderAction.COMMENTS] = { showPdfComments() }
         actions[ReaderAction.TEXT_SIZE] = { showZoomDialog() }
         actions[ReaderAction.THEME] = { showReaderThemeDialog() }
+        actions[ReaderAction.BOOKMARKS] = { showPdfBookmarks() }
+        actions[ReaderAction.SLEEP_TIMER] = { showPdfSleepTimer() }
         actions[ReaderAction.KEEP_AWAKE] = {
             val enabled = !preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
             preferences.edit().putBoolean(KEY_KEEP_SCREEN_AWAKE, enabled).apply()
@@ -2472,6 +2487,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 actions = actions,
                 isActive = {
                     (it == ReaderAction.READ_ALOUD && isNarrating && !narrationPaused) ||
+                        (it == ReaderAction.SLEEP_TIMER && SleepTimer.active()) ||
                         (it == ReaderAction.KEEP_AWAKE && preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false))
                 },
 
@@ -2601,10 +2617,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             ReaderMenuEntry.Action(label("Read aloud", "পড়ে শোনান"), { startReadAloud() }, { openVoiceSettings() }),
             ReaderMenuEntry.PageJump(pageCount, currentPage) { showPage(it) },
             ReaderMenuEntry.Action(label("Search in PDF…", "PDF-এ খুঁজুন…"), { startPdfSearch() }),
-            ReaderMenuEntry.Action(label("Bookmarks & highlights…", "বুকমার্ক ও হাইলাইট…"), { showPdfBookmarks() }),
-            ReaderMenuEntry.Action(label("Reading colours & comfort…", "পড়ার রং ও আরাম…"), { showReaderThemeDialog() }),
-            ReaderMenuEntry.Action(label("Sleep timer…", "স্লিপ টাইমার…"), { showPdfSleepTimer() }),
-            ReaderMenuEntry.Action(label("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showScrollDialog() }),
             ReaderMenuEntry.Action(label("Rotate screen", "স্ক্রিন ঘোরান"), { rotateReaderScreen() }),
             ReaderMenuEntry.Action(
                 label(
@@ -2646,7 +2658,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun showPdfSleepTimer() {
         mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
-        SleepTimer.showDialog(this, { stopReaderNarration() }) { showReaderOverlays() }
+        SleepTimer.showDialog(this, false, { stopReaderNarration() }) { showReaderOverlays() }
     }
 
     private fun pdfKey(): String? = currentBook?.let { BookFormats.key(it.uri) }
@@ -2705,6 +2717,66 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             mainHandler.post {
                 if (generation != readerGeneration || currentBook?.uri != book.uri || showingLibrary) return@post
                 clearBusy()
+                BookSearchUi.showResults(
+                    this, query, hits, truncated,
+                    { hit -> hit.position.removePrefix("p:").toIntOrNull()?.let { showPage(it) } },
+                    { showReaderOverlays() },
+                    { runPdfOcrSearch(book, query) }
+                )
+            }
+        }
+    }
+
+    private fun runPdfOcrSearch(book: Book, query: String) {
+        val total = pageCount
+        if (total <= 0) return
+        val generation = readerGeneration
+        val language = OcrEngines.language(this)
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bn = isBanglaUi()
+        val status = Ui.text(this, "", 14f, Ui.palette(this).text).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) }
+        val dialog = KDialog(this)
+            .setTitle(if (bn) "স্ক্যান করা লেখায় খোঁজা হচ্ছে…" else "Searching scanned text…")
+            .setView(status)
+            .setNegativeButton(if (bn) "থামান" else "Stop") { _, _ -> cancelled.set(true) }
+            .setOnCancelListener { cancelled.set(true) }
+            .show()
+        worker.execute {
+            val hits = ArrayList<SearchHit>()
+            var truncated = false
+            var failure: String? = null
+            try {
+                for (page in 0 until total) {
+                    if (cancelled.get() || generation != readerGeneration || currentBook?.uri != book.uri) break
+                    val cacheKey = ocrCacheKey(book.uri, page, language)
+                    val cacheFile = ocrCacheFile(book.uri, page, language)
+                    val text = ocrTextCache[cacheKey]?.takeIf { it.isNotBlank() }
+                        ?: cacheFile.takeIf { it.isFile }?.readText(Charsets.UTF_8)?.takeIf { it.isNotBlank() }
+                        ?: recognizePdfPage(book.uri, page, language, showProgress = false).also { recognized ->
+                            if (recognized.isNotBlank()) {
+                                cacheFile.parentFile?.mkdirs()
+                                cacheFile.writeText(recognized, Charsets.UTF_8)
+                                cacheFile.setLastModified(System.currentTimeMillis())
+                                enforceOcrCacheLimit(cacheFile)
+                                ocrTextCache[cacheKey] = recognized
+                            }
+                        }
+                    hits += BookSearchUi.findHits(text, query, "Page ${page + 1}", "p:$page", 5)
+                    mainHandler.post {
+                        status.text = (if (bn) "পৃষ্ঠা ${page + 1} / $total · ${hits.size}টি পাওয়া গেছে" else "Page ${page + 1} of $total · ${hits.size} found")
+                    }
+                    if (hits.size >= 300) {
+                        truncated = true
+                        break
+                    }
+                }
+            } catch (error: Exception) {
+                failure = error.localizedMessage ?: "unknown error"
+            }
+            mainHandler.post {
+                dialog.dismiss()
+                if (generation != readerGeneration || currentBook?.uri != book.uri || showingLibrary) return@post
+                failure?.let { toast("Text scan failed: $it") }
                 BookSearchUi.showResults(
                     this, query, hits, truncated,
                     { hit -> hit.position.removePrefix("p:").toIntOrNull()?.let { showPage(it) } }
@@ -3646,6 +3718,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         narrationPaused = false
         lastNarrationUtteranceId = null
         if (::readerPauseButton.isInitialized) readerPauseButton.text = "▶"
+        if (SleepTimer.unitFinished()) {
+            continuousNarrationSession = false
+            showReaderOverlays()
+            return
+        }
         if (continueToNext) {
             startOcrReadAloud(nextPage, continueRun = true)
         } else {
@@ -3945,8 +4022,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun showBookActions(book: Book) {
         val bn = isBanglaUi()
         val favourite = BookShelf.isFavourite(this, BookFormats.key(book.uri))
-        val labels = if (bn) arrayOf("খুলুন", if (favourite) "★ প্রিয় থেকে সরান" else "☆ প্রিয়তে যোগ করুন", "সংগ্রহ…", "নাম পরিবর্তন", "মুছুন")
-            else arrayOf("Open", if (favourite) "★ Remove from favourites" else "☆ Add to favourites", "Collections…", "Rename", "Delete")
+        val labels = if (bn) arrayOf("খুলুন", if (favourite) "★ প্রিয় থেকে সরান" else "☆ প্রিয়তে যোগ করুন", "সংগ্রহ / বিভাগ…", "নাম পরিবর্তন", "মুছুন")
+            else arrayOf("Open", if (favourite) "★ Remove from favourites" else "☆ Add to favourites", "Collection / category…", "Rename", "Delete")
         KDialog(this)
             .setTitle(BookFormats.title(book.name))
             .setSingleChoiceItems(labels, -1) { _, which ->
@@ -4271,6 +4348,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onStop() {
+        currentBook?.let {
+            if (pageFrames.isNotEmpty()) {
+                ReadingProgress.set(this, BookFormats.key(it.uri), ReadingProgress.pageFraction(currentPage, pageFrames.size), currentPage)
+            }
+        }
         if (!preferences.getBoolean("read_aloud_background", false)) {
             stopReaderNarration()
         }

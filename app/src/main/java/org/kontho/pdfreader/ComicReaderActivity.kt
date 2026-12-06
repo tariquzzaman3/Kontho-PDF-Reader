@@ -190,6 +190,11 @@ class ComicReaderActivity : ComponentActivity() {
         actions[ReaderAction.DOWNLOAD] = { bookUri?.let { BookSharing.download(this, it, bookName) } }
         actions[ReaderAction.CONTENTS] = { showGoToPage() }
         actions[ReaderAction.THEME] = { showTheme() }
+        actions[ReaderAction.BOOKMARKS] = { showBookmarks() }
+        actions[ReaderAction.SLEEP_TIMER] = {
+            chrome.pauseHide()
+            SleepTimer.showDialog(this, false, { stopNarration() }) { chrome.keepVisible() }
+        }
         actions[ReaderAction.DIRECTION] = { showModeDialog() }
         actions[ReaderAction.READ_ALOUD] = { toggleNarration() }
         actions[ReaderAction.KEEP_AWAKE] = { toggleKeepAwake() }
@@ -202,7 +207,8 @@ class ComicReaderActivity : ComponentActivity() {
                 actions = actions,
                 isActive = {
                     (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this)) ||
-                        (it == ReaderAction.READ_ALOUD && narrating)
+                        (it == ReaderAction.READ_ALOUD && narrating) ||
+                        (it == ReaderAction.SLEEP_TIMER && SleepTimer.active())
                 }
             )
         )
@@ -284,13 +290,6 @@ class ComicReaderActivity : ComponentActivity() {
             { startActivity(Intent(this, VoiceSettingsActivity::class.java)) }
         )
         source?.pageCount?.let { count -> entries += ReaderMenuEntry.PageJump(count, currentPage) { goTo(it) } }
-        entries += ReaderMenuEntry.Action(tr("Bookmarks…", "বুকমার্ক…"), { showBookmarks() })
-        entries += ReaderMenuEntry.Action(tr("Reading colours & comfort…", "পড়ার রং ও আরাম…"), { showTheme() })
-        entries += ReaderMenuEntry.Action(tr("Sleep timer…", "স্লিপ টাইমার…"), {
-            chrome.pauseHide()
-            SleepTimer.showDialog(this, { stopNarration() }) { chrome.keepVisible() }
-        })
-        entries += ReaderMenuEntry.Action(tr("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showModeDialog() })
         entries += ReaderMenuEntry.Action(tr("Rotate screen", "স্ক্রিন ঘোরান"), { rotate() })
         entries += ReaderMenuEntry.Action(
             if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
@@ -397,7 +396,9 @@ class ComicReaderActivity : ComponentActivity() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
                 if (utteranceId == last) runOnUiThread {
-                    if (run == narrationRun && narrating) narratePage(page + 1, run, 0)
+                    if (run == narrationRun && narrating) {
+                        if (SleepTimer.unitFinished()) stopNarration() else narratePage(page + 1, run, 0)
+                    }
                 }
             }
             @Deprecated("Deprecated in Java")
