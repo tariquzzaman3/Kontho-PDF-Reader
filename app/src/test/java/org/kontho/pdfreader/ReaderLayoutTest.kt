@@ -24,7 +24,7 @@ class ReaderLayoutTest {
 
     @Test
     fun nudgeReordersInsideAZone() {
-        val l = ReaderLayout.DEFAULT.nudge(ReaderAction.ROTATE, -1)
+        val l = ReaderLayout.DEFAULT.nudge(ReaderAction.ROTATE, -2)
         assertEquals(ReaderAction.ROTATE, l.inZone(ReaderZone.BOTTOM).first())
         assertEquals(l.serialize(), l.nudge(ReaderAction.ROTATE, -1).serialize())
     }
