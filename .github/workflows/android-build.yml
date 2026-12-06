@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "test-build" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -65,8 +65,8 @@ jobs:
   publish-stable-release:
     if: >-
       ${{ github.event_name == 'push' &&
-          github.ref == 'refs/heads/main' &&
-          contains(github.event.head_commit.message, '[release-stable]') }}
+          ((github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-stable]')) ||
+           (github.ref == 'refs/heads/test-build' && contains(github.event.head_commit.message, '[release-test]'))) }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -155,7 +155,9 @@ jobs:
             notes_file="release-notes.md"
           fi
 
-          gh release create "v${RELEASE_VERSION}" \
+          extra=""
+          case "$RELEASE_VERSION" in *-test*) extra="--prerelease" ;; esac
+          gh release create "v${RELEASE_VERSION}" $extra \
             "Kontho-PDF-Reader-v${RELEASE_VERSION}.apk" \
             "APK-SHA256SUMS.txt" \
             --repo "$GITHUB_REPOSITORY" \

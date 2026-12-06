@@ -81,6 +81,7 @@ class ComicReaderActivity : ComponentActivity() {
 
         root = FrameLayout(this).apply { setBackgroundColor(ReaderTheme.pageBackground(this@ComicReaderActivity)) }
         setContentView(root)
+        ReaderComfort.install(this)
         loadingLabel = Ui.text(this, tr("Opening…", "খোলা হচ্ছে…"), 16f, Color.WHITE).apply { gravity = Gravity.CENTER }
         root.addView(loadingLabel, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
@@ -189,6 +190,11 @@ class ComicReaderActivity : ComponentActivity() {
         actions[ReaderAction.DOWNLOAD] = { bookUri?.let { BookSharing.download(this, it, bookName) } }
         actions[ReaderAction.CONTENTS] = { showGoToPage() }
         actions[ReaderAction.THEME] = { showTheme() }
+        actions[ReaderAction.BOOKMARKS] = { showBookmarks() }
+        actions[ReaderAction.SLEEP_TIMER] = {
+            chrome.pauseHide()
+            SleepTimer.showDialog(this, false, { stopNarration() }) { chrome.keepVisible() }
+        }
         actions[ReaderAction.DIRECTION] = { showModeDialog() }
         actions[ReaderAction.READ_ALOUD] = { toggleNarration() }
         actions[ReaderAction.KEEP_AWAKE] = { toggleKeepAwake() }
@@ -201,7 +207,8 @@ class ComicReaderActivity : ComponentActivity() {
                 actions = actions,
                 isActive = {
                     (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this)) ||
-                        (it == ReaderAction.READ_ALOUD && narrating)
+                        (it == ReaderAction.READ_ALOUD && narrating) ||
+                        (it == ReaderAction.SLEEP_TIMER && SleepTimer.active())
                 }
             )
         )
@@ -283,7 +290,6 @@ class ComicReaderActivity : ComponentActivity() {
             { startActivity(Intent(this, VoiceSettingsActivity::class.java)) }
         )
         source?.pageCount?.let { count -> entries += ReaderMenuEntry.PageJump(count, currentPage) { goTo(it) } }
-        entries += ReaderMenuEntry.Action(tr("Scroll & gestures…", "স্ক্রল ও জেসচার…"), { showModeDialog() })
         entries += ReaderMenuEntry.Action(tr("Rotate screen", "স্ক্রিন ঘোরান"), { rotate() })
         entries += ReaderMenuEntry.Action(
             if (KeepAwake.enabled(this)) tr("Keep screen awake ✓", "স্ক্রিন জাগিয়ে রাখুন ✓")
@@ -390,7 +396,9 @@ class ComicReaderActivity : ComponentActivity() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
                 if (utteranceId == last) runOnUiThread {
-                    if (run == narrationRun && narrating) narratePage(page + 1, run, 0)
+                    if (run == narrationRun && narrating) {
+                        if (SleepTimer.unitFinished()) stopNarration() else narratePage(page + 1, run, 0)
+                    }
                 }
             }
             @Deprecated("Deprecated in Java")
@@ -488,6 +496,15 @@ class ComicReaderActivity : ComponentActivity() {
         ScrollMode.RTL -> MODE_LTR
     }
 
+    private fun showBookmarks() {
+        val count = source?.pageCount ?: return
+        chrome.pauseHide()
+        ReaderBookmarksDialog.show(
+            this, bookKey, tr("Page ${currentPage + 1}", "পৃষ্ঠা ${currentPage + 1}"), "c:$currentPage",
+            { item -> item.position.removePrefix("c:").toIntOrNull()?.let { goTo(it.coerceIn(0, count - 1)) } }
+        ) { chrome.keepVisible() }
+    }
+
     private fun showModeDialog() {
         chrome.pauseHide()
         ReaderScroll.showDialog(this, fromComicMode(mode), { chosen ->
@@ -535,6 +552,7 @@ class ComicReaderActivity : ComponentActivity() {
 
     private fun setPage(page: Int) {
         currentPage = page
+        source?.pageCount?.let { ReadingProgress.set(this, bookKey, ReadingProgress.pageFraction(page, it), page) }
         updatePageLabel()
         if (::seek.isInitialized && seek.progress != page) {
             updatingSeek = true
@@ -655,6 +673,7 @@ class ComicReaderActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        SleepTimer.cancel()
         handler.removeCallbacksAndMessages(null)
         narrationRun++
         tts?.stop()

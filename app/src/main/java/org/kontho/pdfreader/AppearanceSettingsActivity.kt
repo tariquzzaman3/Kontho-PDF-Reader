@@ -228,6 +228,14 @@ class AppearanceSettingsActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
         outer.addView(
+            Ui.secondaryButton(this, palette, t("Colours, warm filter & night schedule…", "রং, উষ্ণ ফিল্টার ও রাতের সময়সূচি…")) {
+                ReaderColorDialog.show(this) { }
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        )
+        outer.addView(
             Ui.secondaryButton(this, palette, t("Reader buttons…", "রিডারের বোতাম…")) {
                 startActivity(android.content.Intent(this, ReaderButtonsActivity::class.java))
             },
