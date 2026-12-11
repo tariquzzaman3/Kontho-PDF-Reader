@@ -27,7 +27,7 @@ object DocConverter {
         val extension = BookFormats.extensionOf(name)
         val source = ArchiveCache.fileFor(context, uri, extension, progress)
         val key = BookFormats.key(uri) + "-" + source.length() + "-" + source.lastModified()
-        val target = File(ArchiveCache.dir(context), "$key.conv.epub")
+        val target = File(ArchiveCache.dir(context), "$key.conv2.epub")
         if (target.isFile && target.length() > 0) {
             target.setLastModified(System.currentTimeMillis())
             return target
@@ -49,12 +49,45 @@ object DocConverter {
     class Chapter(val title: String, val html: String)
     class Heading(val title: String, val chapter: Int, val anchor: String)
     class Media(val path: String, val type: String, val bytes: ByteArray)
+    class DocComment(val number: Int, val author: String, val date: String, val text: String, val chapter: Int, val anchor: String)
     class Built(
         val title: String,
         val chapters: List<Chapter>,
         val headings: List<Heading> = emptyList(),
-        val media: List<Media> = emptyList()
+        val media: List<Media> = emptyList(),
+        val comments: List<DocComment> = emptyList()
     )
+
+    const val COMMENTS_PATH = "OEBPS/kontho-comments.json"
+
+    fun commentsJson(comments: List<DocComment>): String {
+        val sb = StringBuilder("[")
+        comments.forEachIndexed { i, c ->
+            if (i > 0) sb.append(',')
+            sb.append("{\"n\":").append(c.number)
+                .append(",\"a\":\"").append(jsonEscape(c.author))
+                .append("\",\"d\":\"").append(jsonEscape(c.date))
+                .append("\",\"t\":\"").append(jsonEscape(c.text))
+                .append("\",\"c\":").append(c.chapter)
+                .append(",\"i\":\"").append(jsonEscape(c.anchor)).append("\"}")
+        }
+        return sb.append(']').toString()
+    }
+
+    private fun jsonEscape(text: String): String {
+        val out = StringBuilder(text.length + 8)
+        for (ch in text) {
+            when {
+                ch == '"' -> out.append("\\\"")
+                ch == '\\' -> out.append("\\\\")
+                ch == '\n' -> out.append("\\n")
+                ch == '\r' || ch == '\t' -> out.append(' ')
+                ch < ' ' -> {}
+                else -> out.append(ch)
+            }
+        }
+        return out.toString()
+    }
 
     fun escape(text: String): String {
         val out = StringBuilder(text.length + 16)
@@ -97,6 +130,7 @@ object DocConverter {
                 manifest.append("<item id=\"m$i\" href=\"${escape(media.path)}\" media-type=\"${media.type}\"/>")
                 put(zip, "OEBPS/" + media.path, media.bytes)
             }
+            if (built.comments.isNotEmpty()) put(COMMENTS_PATH, commentsJson(built.comments))
             val nav = StringBuilder("<nav epub:type=\"toc\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><ol>")
             if (built.headings.isNotEmpty()) {
                 for (h in built.headings) nav.append("<li><a href=\"c${h.chapter}.xhtml#${h.anchor}\">${escape(h.title)}</a></li>")
@@ -256,6 +290,38 @@ object DocConverter {
                 }
             } } catch (_: Exception) { }
 
+            class RawComment(val author: String, val date: String, val text: String)
+            val rawComments = HashMap<String, RawComment>()
+            try { bytes("word/comments.xml")?.let { cb ->
+                val p = xmlParser(cb)
+                var id: String? = null
+                var author = ""
+                var date = ""
+                val text = StringBuilder()
+                var inT = false
+                var ev = p.eventType
+                while (ev != XmlPullParser.END_DOCUMENT) {
+                    when (ev) {
+                        XmlPullParser.START_TAG -> when (localTag(p.name)) {
+                            "comment" -> { id = attr(p, "id"); author = attr(p, "author").orEmpty(); date = attr(p, "date").orEmpty(); text.setLength(0) }
+                            "t" -> inT = true
+                        }
+                        XmlPullParser.TEXT -> if (inT) text.append(p.text.orEmpty())
+                        XmlPullParser.END_TAG -> when (localTag(p.name)) {
+                            "t" -> inT = false
+                            "p" -> if (id != null && text.isNotEmpty() && !text.endsWith("\n")) text.append('\n')
+                            "comment" -> {
+                                id?.let { rawComments[it] = RawComment(author, date.substringBefore('T'), text.toString().trim()) }
+                                id = null
+                            }
+                        }
+                    }
+                    ev = p.next()
+                }
+            } } catch (_: Exception) { }
+            val foundComments = ArrayList<DocComment>()
+            val paragraphRefs = ArrayList<Pair<String, Int>>()
+
             val rels = HashMap<String, String>()
             try { bytes("word/_rels/document.xml.rels")?.let { rb ->
                 val p = xmlParser(rb)
@@ -342,6 +408,14 @@ object DocConverter {
                         "instrText" -> inField = true
                         "tab" -> if (inParagraph && runOpen && !inRunProps) { runs.append("&#160;&#160;&#160;&#160;"); textPlain.append("    ") }
                         "br", "cr" -> if (inParagraph && attr(parser, "type") != "page") runs.append("<br/>")
+                        "commentReference" -> if (inParagraph) attr(parser, "id")?.let { cid ->
+                            val raw = rawComments[cid]
+                            if (raw != null) {
+                                val number = foundComments.size + paragraphRefs.size + 1
+                                runs.append("<sup id=\"kc").append(number).append("\">[\uD83D\uDCAC").append(number).append("]</sup>")
+                                paragraphRefs += cid to number
+                            }
+                        }
                         "blip" -> if (inParagraph) addImage(attr(parser, "embed"), runs)
                         "imagedata" -> if (inParagraph) addImage(attr(parser, "id"), runs)
                     }
@@ -383,6 +457,10 @@ object DocConverter {
                                     chapterHtml.append("<p>$content</p>")
                                 }
                                 chapterChars += plain.length
+                                for ((cid, number) in paragraphRefs) {
+                                    rawComments[cid]?.let { foundComments += DocComment(number, it.author, it.date, it.text, chapters.size, "kc$number") }
+                                }
+                                paragraphRefs.clear()
                                 if (tableDepth == 0 && chapterChars >= CHAPTER_CHARS) closeChapter()
                             }
                         }
@@ -400,7 +478,7 @@ object DocConverter {
             if (chapters.isEmpty()) throw IOException("This Word file has no text to show.")
 
             val named = if (chapters.size == 1 && headings.isEmpty()) listOf(Chapter(title, chapters[0].html)) else chapters
-            return Built(title, named, headings, media.values.toList())
+            return Built(title, named, headings, media.values.toList(), foundComments)
         }
     }
 }

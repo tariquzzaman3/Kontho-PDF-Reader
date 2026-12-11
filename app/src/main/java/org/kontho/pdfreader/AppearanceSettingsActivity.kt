@@ -60,10 +60,7 @@ class AppearanceSettingsActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(24))
         }
-        buildThemeCard()
-        buildColorCard()
-        buildLayoutCard()
-        buildReaderCard()
+        buildAll()
 
         val scroll = ScrollView(this).apply {
             clipToPadding = false
@@ -85,6 +82,29 @@ class AppearanceSettingsActivity : ComponentActivity() {
             val card = column.getChildAt(index)
             if (card.visibility == View.VISIBLE) Ui.revealIn(card, 60L * index, dp(14).toFloat())
         }
+    }
+
+    private fun buildAll() {
+        column.removeAllViews()
+        section(t("APP", "অ্যাপ"))
+        buildThemeCard()
+        buildColorCard()
+        section(t("BOOK LIST", "বইয়ের তালিকা"))
+        buildLayoutCard()
+        section(t("READER", "রিডার"))
+        buildReaderCard()
+        buildButtonsCard()
+        section(t("EYE CARE", "চোখের যত্ন"))
+        buildEyeCareCard()
+    }
+
+    private fun section(title: String) {
+        column.addView(
+            Ui.text(this, title, 12.5f, palette.accent, bold = true).apply { letterSpacing = 0.12f },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10); bottomMargin = dp(8); marginStart = dp(4) }
+        )
     }
 
     private fun card(title: String, hint: String?): LinearLayout {
@@ -208,41 +228,51 @@ class AppearanceSettingsActivity : ComponentActivity() {
         colorCard.visibility = if (palette.dark) View.GONE else View.VISIBLE
     }
 
+    private val colorPanel by lazy { ReaderColorPanel(this, palette) { } }
+
     private fun buildReaderCard() {
         val outer = card(
-            t("Reader", "রিডার"),
-            t("Reading colours and buttons are the same in PDF, EPUB and comic readers.", "PDF, EPUB ও কমিক রিডারে পড়ার রং ও বোতাম একই থাকে।")
+            t("Reading colours", "পড়ার রং"),
+            t("Each option is shown as it will look in the reader, including the warm filter. Same in PDF, EPUB, Word and comics.",
+                "প্রতিটি রং রিডারে যেমন দেখাবে সেভাবেই দেখানো হয়েছে, উষ্ণ ফিল্টারসহ। PDF, EPUB, Word ও কমিকে একই।")
         )
-        val current = ReaderTheme.current(this)
-        val chips = ReaderTheme.ALL.map { theme ->
-            chip(ReaderTheme.label(this, theme), theme == current) {
-                ReaderTheme.save(this, theme)
-                recreate()
-            }
-        }.toTypedArray()
-        val scroller = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chipRow(*chips))
-        }
-        outer.addView(scroller, LinearLayout.LayoutParams(
+        outer.addView(colorPanel.coloursView(), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
-        outer.addView(
-            Ui.secondaryButton(this, palette, t("Colours, warm filter & night schedule…", "রং, উষ্ণ ফিল্টার ও রাতের সময়সূচি…")) {
-                ReaderColorDialog.show(this) { }
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+    }
+
+    private fun buildButtonsCard() {
+        val outer = card(
+            t("Reader buttons", "রিডারের বোতাম"),
+            t("Choose which buttons appear in the reader and where. Includes the long-press text tools tick.",
+                "রিডারে কোন বোতাম কোথায় থাকবে বাছুন। লং-প্রেস টুলের টিকও এখানে।")
         )
-        outer.addView(
-            Ui.secondaryButton(this, palette, t("Reader buttons…", "রিডারের বোতাম…")) {
-                startActivity(android.content.Intent(this, ReaderButtonsActivity::class.java))
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+        val editor = ReaderControls.buttonEditor(this, palette) {}
+        editor.visibility = View.GONE
+        val toggle = Ui.secondaryButton(this, palette, t("Arrange buttons ▾", "বোতাম সাজান ▾")) {}
+        toggle.setOnClickListener {
+            val open = editor.visibility != View.VISIBLE
+            TransitionManager.beginDelayedTransition(column, AutoTransition().setDuration(180L))
+            editor.visibility = if (open) View.VISIBLE else View.GONE
+            toggle.text = if (open) t("Arrange buttons ▴", "বোতাম সাজান ▴") else t("Arrange buttons ▾", "বোতাম সাজান ▾")
+        }
+        outer.addView(toggle, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+        outer.addView(editor, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+    }
+
+    private fun buildEyeCareCard() {
+        val outer = card(
+            t("Night comfort", "রাতের আরাম"),
+            t("Warm filter, dimming and an automatic night schedule for all readers.",
+                "সব রিডারের জন্য উষ্ণ ফিল্টার, আলো কমানো ও স্বয়ংক্রিয় রাতের সময়সূচি।")
         )
+        outer.addView(colorPanel.comfortView(), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
     }
 
     private fun buildLayoutCard() {
@@ -299,22 +329,11 @@ class AppearanceSettingsActivity : ComponentActivity() {
     private fun setLayout(mode: String) {
         if ((prefs.getString("library_view", "grid") ?: "grid") == mode) return
         prefs.edit().putString("library_view", mode).apply()
-
-        column.removeAllViews()
-        buildThemeCard()
-        buildColorCard()
         TransitionManager.beginDelayedTransition(column, AutoTransition().setDuration(200L))
-        buildLayoutCard()
-        buildReaderCard()
+        buildAll()
     }
 
-    private fun rebuildColumns() {
-        column.removeAllViews()
-        buildThemeCard()
-        buildColorCard()
-        buildLayoutCard()
-        buildReaderCard()
-    }
+    private fun rebuildColumns() = buildAll()
 
     private fun t(en: String, bn: String): String = VoiceEngines.t(this, en, bn)
 

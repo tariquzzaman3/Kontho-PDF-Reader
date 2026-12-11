@@ -516,14 +516,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         libraryCount = Ui.text(this, "", 13f, palette.textMuted)
         sortRow.addView(libraryCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        viewButton = Ui.text(this, "", 13f, palette.accent, bold = true).apply {
-            setPadding(dp(14), dp(7), dp(14), dp(7))
+        val notesButton = Ui.text(this, tr("📝 Notes", "📝 নোট"), 13f, palette.accent, bold = true).apply {
+            setPadding(dp(12), dp(7), dp(12), dp(7))
             background = Ui.rippleShape(palette.accentSoft, dp(16).toFloat(), palette.ripple)
             isClickable = true
             isFocusable = true
-            setOnClickListener { toggleFolderMode() }
+            maxLines = 1
+            setOnClickListener { openNotes() }
         }
-        updateViewButton()
         filterButton = Ui.text(this, "", 13f, palette.accent, bold = true).apply {
             setPadding(dp(12), dp(7), dp(12), dp(7))
             background = Ui.rippleShape(palette.accentSoft, dp(16).toFloat(), palette.ripple)
@@ -531,10 +531,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             isFocusable = true
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setOnClickListener { showSortFilterDialog() }
+            setOnClickListener { showViewDialog() }
         }
         updateFilterButton()
-        sortRow.addView(viewButton, LinearLayout.LayoutParams(
+        sortRow.addView(notesButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = dp(6) })
         sortRow.addView(filterButton, LinearLayout.LayoutParams(
@@ -935,11 +935,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun updateFilterButton() {
         if (!::filterButton.isInitialized) return
-        filterButton.text = if (libraryFilter.kind == LibraryFilter.ALL) tr("Sort & filter ▾", "সাজান ও ফিল্টার ▾")
-            else filterLabel(libraryFilter.kind) + " · " + tr("Sort & filter ▾", "সাজান ও ফিল্টার ▾")
+        filterButton.text = if (libraryFilter.kind == LibraryFilter.ALL) modeLabel(folderMode()) + " ▾"
+            else modeLabel(folderMode()) + " · " + filterLabel(libraryFilter.kind) + " ▾"
+        filterButton.contentDescription = tr("View, sort and filter", "দেখা, সাজানো ও ফিল্টার")
     }
 
-    private fun showSortFilterDialog() {
+    private fun showViewDialog() {
         val pal = Ui.palette(this)
         val field = preferences.getString("sort_field", "name") ?: "name"
         val descending = preferences.getBoolean("sort_descending", false)
@@ -960,7 +961,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         )
-        heading(tr("Sort", "সাজান"), true)
+        heading(tr("View", "দেখার ধরন"), true)
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("folders", "tree", "all").forEach { mode ->
+            val on = folderMode() == mode
+            modes.addView(Ui.text(this, modeLabel(mode), 13f, if (on) Color.WHITE else pal.accent, bold = true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                background = Ui.rippleShape(if (on) pal.accent else pal.accentSoft, dp(12).toFloat(), pal.ripple)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    dialog?.dismiss()
+                    setFolderMode(mode)
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        }
+        box.addView(modes)
+        heading(tr("Sort", "সাজান"))
         val sorts = listOf(
             Triple(tr("Name · A–Z", "নাম: শুরু থেকে শেষ"), "name", false),
             Triple(tr("Name · Z–A", "নাম: শেষ থেকে শুরু"), "name", true),
@@ -991,7 +1010,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         option(tr("＋ New collection / category…", "＋ নতুন সংগ্রহ / বিভাগ…"), false) { promptNewCollection(null) }
         val scroll = ScrollView(this).apply { addView(box) }
         dialog = KDialog(this)
-            .setTitle(tr("Sort & filter", "সাজান ও ফিল্টার"))
+            .setTitle(tr("View, sort & filter", "দেখা, সাজানো ও ফিল্টার"))
             .setView(scroll)
             .setNegativeButton(tr("Close", "বন্ধ"), null)
             .show()
@@ -1093,7 +1112,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             .map { it to ReadingProgress.fraction(this, BookFormats.key(it.uri)) }
             .filter { ReadingProgress.inContinueList(this, BookFormats.key(it.first.uri)) }
             .sortedByDescending { ReadingProgress.lastRead(this, BookFormats.key(it.first.uri)) }
-            .take(8)
+            .take(30)
             .map { it.first }
         if (recent.isEmpty()) return
         val pal = Ui.palette(this)
@@ -1136,10 +1155,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             strip.addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
             loadCoverThumbnail(book, image)
         }
-        box.addView(HorizontalScrollView(this).apply {
+        val scroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(strip)
-        })
+        }
+        box.addView(scroller)
+        box.addView(
+            ScrollIndicator(this, scroller, pal.outline, pal.accent),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(8); bottomMargin = dp(10) }
+        )
+        box.tag = "continue_row"
         libraryGrid.addView(box, fullWidthCell())
     }
 
@@ -1158,29 +1183,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private lateinit var viewButton: TextView
     private var folderPath: List<String> = emptyList()
     private val redrawFolders = Runnable { if (showingLibrary) renderBookGrid() }
 
     private fun folderMode(): String = preferences.getString("library_folders", "all") ?: "all"
 
-    private fun updateViewButton() {
-        if (!::viewButton.isInitialized) return
-        viewButton.text = when (folderMode()) {
-            "folders" -> tr("📁 Folders", "📁 ফোল্ডার")
-            "tree" -> tr("🗂 Tree", "🗂 স্তর")
-            else -> tr("▦ All files", "▦ সব ফাইল")
-        }
-        viewButton.contentDescription = tr("Change how the library is shown", "লাইব্রেরি দেখানোর ধরন বদলান")
+    private fun modeLabel(mode: String) = when (mode) {
+        "folders" -> tr("📁 Folders", "📁 ফোল্ডার")
+        "tree" -> tr("🗂 Tree", "🗂 স্তর")
+        else -> tr("▦ All files", "▦ সব ফাইল")
     }
 
-    private fun toggleFolderMode() {
-        val next = when (folderMode()) { "all" -> "folders"; "folders" -> "tree"; else -> "all" }
-        preferences.edit().putString("library_folders", next).apply()
+    private fun setFolderMode(mode: String) {
+        preferences.edit().putString("library_folders", mode).apply()
         folderPath = emptyList()
-        updateViewButton()
+        updateFilterButton()
         renderBookGrid()
         libraryGrid.parent?.let { (it as? ScrollView)?.scrollTo(0, 0) }
+    }
+
+    private fun openNotes() {
+        val names = books.map { BookFormats.key(it.uri) + "\u0001" + BookFormats.title(it.name) }.toTypedArray()
+        startActivity(Intent(this, NotesActivity::class.java).putExtra(NotesActivity.EXTRA_NAMES, names))
     }
 
     private fun bookSegments(book: Book): List<String> {
@@ -1458,8 +1482,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val cards = (0 until libraryGrid.childCount).mapNotNull { index ->
             libraryGrid.getChildAt(index).takeIf { it.tag is String }?.let { it.tag as String to it }
         }.toMap()
+        val continueRow = (0 until libraryGrid.childCount).map { libraryGrid.getChildAt(it) }.firstOrNull { it.tag == "continue_row" }
         libraryGrid.removeAllViews()
         addColumnAnchors()
+        continueRow?.let { libraryGrid.addView(it, it.layoutParams as GridLayout.LayoutParams) }
         sortedBooks.forEach { book ->
             val card = cards[book.uri.toString()] ?: return@forEach
             libraryGrid.addView(card, card.layoutParams as GridLayout.LayoutParams)
@@ -1710,29 +1736,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ))
 
         readerPageTitle = TextView(this).apply {
-            text = currentBook?.name ?: ""
+            text = currentBook?.let { BookFormats.title(it.name) } ?: ""
             textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
-            setTextColor(if (dark) Color.rgb(246, 249, 247) else Color.rgb(18, 76, 66))
+            setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(if (dark) Color.argb(232, 27, 36, 32) else Color.argb(232, 255, 255, 255))
-                setStroke(dp(1), if (dark) Color.argb(190, 198, 224, 211) else Color.argb(150, 18, 76, 66))
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.argb(224, 22, 29, 26))
+                setStroke(dp(1), Color.argb(80, 255, 255, 255))
             }
-            setPadding(dp(12), 0, dp(10), 0)
+            setPadding(dp(52), 0, dp(14), 0)
             setSingleLine(true)
-            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-            marqueeRepeatLimit = -1
-            isSelected = true
-            elevation = dp(7).toFloat()
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            elevation = dp(6).toFloat()
             contentDescription = currentBook?.name ?: "PDF file name"
         }
         root.addView(readerPageTitle, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(44), Gravity.TOP or Gravity.START
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(48), Gravity.TOP or Gravity.START
         ).apply {
-            topMargin = dp(16)
-            leftMargin = dp(10)
-            rightMargin = dp(66)
+            topMargin = dp(14)
+            leftMargin = dp(12)
+            rightMargin = dp(72)
         })
 
         readerMenuButton = TextView(this).apply {
@@ -1870,6 +1895,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             else if (isNarrating) pauseReaderNarration()
             else startReadAloud()
         }
+        playbackButton("☾", "Sleep timer") { showPdfSleepTimer() }
         playbackButton("■", "Stop reading") {
             stopReaderNarration()
             showReaderOverlays()
@@ -2436,25 +2462,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun buildReaderActionBar(root: FrameLayout) {
         val back = Ui.iconButton(this, Palette(true), R.drawable.ic_back, tr("Back", "পেছনে")) { onBackPressed() }
-        back.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(22).toFloat()
-            setColor(Color.argb(224, 22, 29, 26))
-            setStroke(dp(1), Color.argb(80, 255, 255, 255))
-        }
-        back.elevation = dp(7).toFloat()
+        back.background = null
+        back.elevation = dp(8).toFloat()
         back.visibility = View.GONE
         root.addView(back, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply {
             topMargin = dp(16)
-            leftMargin = dp(10)
+            leftMargin = dp(16)
         })
         readerBackButton = back
-        if (::readerPageTitle.isInitialized) {
-            (readerPageTitle.layoutParams as? FrameLayout.LayoutParams)?.let {
-                it.leftMargin = dp(60)
-                readerPageTitle.layoutParams = it
-            }
-        }
 
         val actions = LinkedHashMap<ReaderAction, () -> Unit>()
         actions[ReaderAction.READ_ALOUD] = {
@@ -2471,7 +2486,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         actions[ReaderAction.TEXT_SIZE] = { showZoomDialog() }
         actions[ReaderAction.THEME] = { showReaderThemeDialog() }
         actions[ReaderAction.BOOKMARKS] = { showPdfBookmarks() }
-        actions[ReaderAction.SLEEP_TIMER] = { showPdfSleepTimer() }
+        actions[ReaderAction.NOTES] = { openBookNotes() }
         actions[ReaderAction.KEEP_AWAKE] = {
             val enabled = !preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)
             preferences.edit().putBoolean(KEY_KEEP_SCREEN_AWAKE, enabled).apply()
@@ -2487,7 +2502,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 actions = actions,
                 isActive = {
                     (it == ReaderAction.READ_ALOUD && isNarrating && !narrationPaused) ||
-                        (it == ReaderAction.SLEEP_TIMER && SleepTimer.active()) ||
                         (it == ReaderAction.KEEP_AWAKE && preferences.getBoolean(KEY_KEEP_SCREEN_AWAKE, false))
                 },
 
@@ -2659,6 +2673,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun showPdfSleepTimer() {
         mainHandler.removeCallbacks(hideReaderOverlaysRunnable)
         SleepTimer.showDialog(this, false, { stopReaderNarration() }) { showReaderOverlays() }
+    }
+
+    private fun openBookNotes() {
+        val book = currentBook ?: return
+        startActivity(
+            Intent(this, NotesActivity::class.java)
+                .putExtra(NotesActivity.EXTRA_KEY, BookFormats.key(book.uri))
+                .putExtra(NotesActivity.EXTRA_TITLE, BookFormats.title(book.name))
+        )
     }
 
     private fun pdfKey(): String? = currentBook?.let { BookFormats.key(it.uri) }
@@ -2845,7 +2868,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val longPress = Runnable {
             longFired = true
             image.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            showPageTextSelectionDialog(pageIndex)
+            if (LongPressTools.enabled(this)) showPageTextSelectionDialog(pageIndex)
         }
         image.setOnTouchListener { view, event ->
             when (event.actionMasked) {
@@ -3036,7 +3059,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             isAllCaps = false
         }
         val highlightButton = Button(this).apply {
-            text = "Save highlight"
+            text = "Save note"
             isAllCaps = false
         }
         val ocrButton = Button(this).apply {
@@ -3069,13 +3092,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             highlightButton.setOnClickListener {
                 val selected = selectedText()
-                if (selected.isBlank()) toast("Select the text to highlight first.")
+                if (selected.isBlank()) toast("Select the text to save as a note first.")
                 else {
-                    Bookmarks.add(
-                        this, BookFormats.key(book.uri),
-                        Bookmark(Bookmark.HIGHLIGHT, "p:$pageIndex", "Page ${pageIndex + 1}", Bookmarks.snippet(selected, 300), System.currentTimeMillis())
-                    )
-                    toast("Highlight saved. Find it under Bookmarks & highlights.")
+                    Notes.add(this, BookFormats.key(book.uri), BookFormats.title(book.name), "p:$pageIndex", selected)
+                    toast("Note saved. Find it under Notes.")
                 }
             }
             defineButton.setOnClickListener {

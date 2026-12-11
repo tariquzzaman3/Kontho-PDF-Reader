@@ -536,13 +536,6 @@ class SettingsActivity : ComponentActivity() {
 
         addSection(label("READING", "পাঠ"))
         addRow(
-            label("Reading colours & night comfort", "পড়ার রং ও রাতের আরাম"),
-            ReaderTheme.label(this, ReaderTheme.current(this)) + "\n" +
-                label("Page colour, warm filter, dimming and night schedule", "পাতার রং, উষ্ণ ফিল্টার, আলো কমানো ও রাতের সময়সূচি")
-        ) {
-            ReaderColorDialog.show(this) { }
-        }
-        addRow(
             label("Reading voice", "পাঠের কণ্ঠ"),
             VoiceEngines.title(this, VoiceEngines.selected(this)) + "\n" +
                 label("Voice, speed, pitch and what is read aloud", "কণ্ঠ, গতি, স্বর ও কী কী পড়া হবে")

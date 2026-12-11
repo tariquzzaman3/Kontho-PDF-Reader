@@ -33,6 +33,7 @@ class ReaderChrome(
 
         val actions: Map<ReaderAction, () -> Unit> = emptyMap(),
         val isActive: (ReaderAction) -> Boolean = { false },
+        val isVisible: (ReaderAction) -> Boolean = { true },
 
         val onEditing: (Boolean) -> Unit = {}
     )
@@ -52,6 +53,8 @@ class ReaderChrome(
         gravity = Gravity.CENTER
     }
     private val icons = HashMap<ReaderAction, ImageView>()
+    private val ticks = HashMap<ReaderAction, View>()
+    private var sleepShown = false
     val views = ArrayList<View>()
     var shown = false
         private set
@@ -168,9 +171,13 @@ class ReaderChrome(
         side.removeAllViews()
         rightSide.removeAllViews()
         icons.clear()
+        ticks.clear()
         val layout = ReaderLayout.load(activity)
-        fun wanted(zone: ReaderZone) =
-            layout.inZone(zone).filter { it.appliesTo(kind) && handlers.actions.containsKey(it) }
+        sleepShown = handlers.isVisible(ReaderAction.SLEEP_TIMER)
+        fun wanted(zone: ReaderZone) = layout.inZone(zone).filter {
+            it.appliesTo(kind) && (handlers.actions.containsKey(it) || it == ReaderAction.LONG_PRESS) &&
+                (it != ReaderAction.SLEEP_TIMER || sleepShown)
+        }
 
         fun button(action: ReaderAction, round: Boolean): View {
             val icon = Ui.icon(activity, action.icon, Color.WHITE, if (round) 22 else 24)
@@ -183,7 +190,15 @@ class ReaderChrome(
                 if (round) elevation = dp(6).toFloat()
                 addView(icon, FrameLayout.LayoutParams(dp(if (round) 22 else 24), dp(if (round) 22 else 24), Gravity.CENTER))
                 setOnClickListener {
-                    handlers.actions[action]?.invoke()
+                    if (action == ReaderAction.LONG_PRESS) {
+                        val on = LongPressTools.toggle(activity)
+                        android.widget.Toast.makeText(
+                            activity,
+                            if (on) tr("Long-press text tools are on.", "লং-প্রেস লেখার টুল চালু।")
+                            else tr("Long-press text tools are off.", "লং-প্রেস লেখার টুল বন্ধ।"),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else handlers.actions[action]?.invoke()
                     refresh()
                     keepVisible()
                 }
@@ -192,6 +207,18 @@ class ReaderChrome(
                     true
                 }
                 Ui.pressable(this, 0.9f)
+            }
+            if (action == ReaderAction.LONG_PRESS) {
+                val tick = TextView(activity).apply {
+                    text = "✓"
+                    textSize = 11f
+                    setTextColor(green)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                holder.addView(tick, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                ).apply { bottomMargin = dp(1) })
+                ticks[action] = tick
             }
             return holder
         }
@@ -224,7 +251,12 @@ class ReaderChrome(
     }
 
     fun refresh() {
+        if (handlers.isVisible(ReaderAction.SLEEP_TIMER) != sleepShown) {
+            rebuild()
+            return
+        }
         for ((action, icon) in icons) icon.setColorFilter(if (handlers.isActive(action)) green else Color.WHITE)
+        for ((_, tick) in ticks) tick.visibility = if (LongPressTools.enabled(activity)) View.VISIBLE else View.INVISIBLE
     }
 
     fun setInsets(top: Int, bottom: Int) {

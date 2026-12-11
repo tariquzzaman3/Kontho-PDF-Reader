@@ -69,6 +69,8 @@ class EpubBook private constructor(
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
     }
 
+    fun declaredCoverPath(): String? = coverPath
+
     fun coverImagePath(): String? =
         coverPath ?: mediaTypes.entries.firstOrNull { it.value.startsWith("image/") }?.key
 

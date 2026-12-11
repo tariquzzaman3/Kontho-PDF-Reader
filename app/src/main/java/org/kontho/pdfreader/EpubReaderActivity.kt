@@ -10,6 +10,12 @@ import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.content.ClipboardManager
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
+import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -31,8 +37,64 @@ import java.net.URLDecoder
 import java.util.Locale
 
 private class ReaderWebView(context: android.content.Context) : WebView(context) {
+    var toolsEnabled: () -> Boolean = { false }
+    var toolTitles: List<Pair<Int, String>> = emptyList()
+    var onTool: (Int, String) -> Unit = { _, _ -> }
+
     fun verticalRange(): Int = computeVerticalScrollRange()
     fun horizontalRange(): Int = computeHorizontalScrollRange()
+
+    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
+        super.startActionMode(wrap(callback), type)
+
+    override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =
+        super.startActionMode(wrap(callback))
+
+    private fun wrap(base: ActionMode.Callback?): ActionMode.Callback? {
+        if (base == null || !toolsEnabled()) return base
+        return object : ActionMode.Callback2() {
+            private var shownMenu: Menu? = null
+
+            private fun addTools(menu: Menu) {
+                shownMenu = menu
+                toolTitles.forEachIndexed { index, (id, title) ->
+                    if (menu.findItem(id) == null) menu.add(Menu.NONE, id, 100 + index, title)
+                }
+            }
+
+            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                val result = base.onCreateActionMode(mode, menu)
+                addTools(menu)
+                return result
+            }
+
+            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+                val result = base.onPrepareActionMode(mode, menu)
+                addTools(menu)
+                return result
+            }
+
+            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                if (toolTitles.none { it.first == item.itemId }) return base.onActionItemClicked(mode, item)
+                val copy = shownMenu?.findItem(android.R.id.copy)
+                if (copy != null) base.onActionItemClicked(mode, copy) else mode.finish()
+                val id = item.itemId
+                postDelayed({
+                    val clip = (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+                    val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+                    if (text.isNotEmpty()) onTool(id, text)
+                }, 160)
+                return true
+            }
+
+            override fun onDestroyActionMode(mode: ActionMode) = base.onDestroyActionMode(mode)
+
+            override fun onGetContentRect(mode: ActionMode, view: View, outRect: android.graphics.Rect) {
+                (base as? ActionMode.Callback2)?.onGetContentRect(mode, view, outRect)
+                    ?: super.onGetContentRect(mode, view, outRect)
+            }
+        }
+    }
 }
 
 class EpubReaderActivity : ComponentActivity() {
@@ -59,6 +121,13 @@ class EpubReaderActivity : ComponentActivity() {
     private lateinit var loadingLabel: TextView
     private var insetTop = 0
     private var insetBottom = 0
+    private lateinit var seekPanel: LinearLayout
+    private lateinit var seekLabel: TextView
+    private lateinit var seekBar: SeekBar
+    private var seeking = false
+    private var docComments: List<DocComment> = emptyList()
+
+    private class DocComment(val number: Int, val author: String, val date: String, val text: String, val chapter: Int, val anchor: String)
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -170,6 +239,13 @@ class EpubReaderActivity : ComponentActivity() {
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             webViewClient = readerClient()
+            toolsEnabled = { LongPressTools.enabled(this@EpubReaderActivity) }
+            toolTitles = listOf(
+                TOOL_NOTE to tr("Save note", "নোট সংরক্ষণ"),
+                TOOL_DEFINE to tr("Define", "অর্থ খুঁজুন")
+            )
+            onTool = { id, text -> handleTool(id, text) }
+            setOnScrollChangeListener { _, _, _, _, _ -> updateSeek() }
         }
         val taps = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
@@ -199,7 +275,9 @@ class EpubReaderActivity : ComponentActivity() {
         }
         root.addView(web, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
+        loadDocComments(opened)
         buildChrome()
+        buildSeekPanel()
         applyInsets()
 
         sizes = opened.spine.map { opened.sizeOf(it) }
@@ -300,6 +378,7 @@ class EpubReaderActivity : ComponentActivity() {
             pendingRatio = null
             view.postDelayed({
                 if (ratio != null) scrollToRatio(ratio)
+                updateSeek()
                 if (narrateWhenLoaded) {
                     narrateWhenLoaded = false
                     startNarration(fromStart = true, chapterOverride = narrationNextChapter)
@@ -332,12 +411,19 @@ class EpubReaderActivity : ComponentActivity() {
         val css = "<style>html,body{background:${hex(c.background)}!important;color:${hex(c.text)}!important;}" +
             "body{line-height:1.6;-webkit-text-size-adjust:100%;overflow-wrap:anywhere;}" + layout +
             "body *{color:inherit!important;background-color:transparent!important;}" +
-            "a,a *{color:${hex(c.link)}!important;}img{max-width:100%!important;max-height:90vh!important;height:auto!important;}</style>"
-        val html = String(bytes, Charsets.UTF_8)
+            "a,a *{color:${hex(c.link)}!important;}img{max-width:100%!important;max-height:90vh!important;height:auto!important;}" +
+            ".kt-tw{overflow-x:auto!important;max-width:100%!important;margin:0.6em 0!important;}" +
+            ".kt-tw table{max-width:none!important;border-collapse:collapse!important;}" +
+            ".kt-tw td,.kt-tw th{min-width:7em;vertical-align:top;padding:4px 8px;overflow-wrap:normal!important;word-break:normal!important;}</style>"
+        val html = tableWrap(String(bytes, Charsets.UTF_8))
         val at = html.indexOf("</head>", ignoreCase = true)
         val out = if (at >= 0) html.substring(0, at) + css + html.substring(at) else css + html
         return out.toByteArray(Charsets.UTF_8)
     }
+
+    private fun tableWrap(html: String): String =
+        html.replace(Regex("<table(?=[\\s>])", RegexOption.IGNORE_CASE), "<div class=\"kt-tw\"><table")
+            .replace(Regex("</table>", RegexOption.IGNORE_CASE), "</table></div>")
 
     private fun position(): Float {
         return if (horizontal) {
@@ -430,12 +516,14 @@ class EpubReaderActivity : ComponentActivity() {
         actions[ReaderAction.TEXT_SIZE] = { showTextDialog() }
         actions[ReaderAction.THEME] = { showTheme() }
         actions[ReaderAction.BOOKMARKS] = { showBookmarks() }
+        actions[ReaderAction.NOTES] = { openBookNotes() }
+        if (docComments.isNotEmpty()) actions[ReaderAction.COMMENTS] = { showDocComments() }
         actions[ReaderAction.SLEEP_TIMER] = { showSleepTimer() }
         actions[ReaderAction.DIRECTION] = { showDirectionDialog() }
         actions[ReaderAction.KEEP_AWAKE] = { toggleKeepAwake() }
         actions[ReaderAction.SETTINGS] = { startActivity(Intent(this, SettingsActivity::class.java)) }
         chrome = ReaderChrome(
-            this, root, BookKind.EPUB, book?.title ?: BookFormats.title(bookName),
+            this, root, BookKind.EPUB, BookFormats.title(bookName),
             ReaderChrome.Handlers(
                 onBack = { finish() },
                 onMenu = { showMenu(it) },
@@ -444,7 +532,8 @@ class EpubReaderActivity : ComponentActivity() {
                     (it == ReaderAction.READ_ALOUD && narrating && !narrationPaused) ||
                         (it == ReaderAction.SLEEP_TIMER && SleepTimer.active()) ||
                         (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this))
-                }
+                },
+                isVisible = { it != ReaderAction.SLEEP_TIMER || narrating }
             )
         )
         updateChapterLabel()
@@ -460,6 +549,170 @@ class EpubReaderActivity : ComponentActivity() {
             }
         }
         if (::chrome.isInitialized) chrome.setInsets(insetTop, insetBottom)
+        if (::seekPanel.isInitialized) {
+            (seekPanel.layoutParams as? FrameLayout.LayoutParams)?.let {
+                it.bottomMargin = insetBottom + dp(76)
+                seekPanel.layoutParams = it
+            }
+        }
+    }
+
+    private fun loadDocComments(opened: EpubBook) {
+        docComments = try {
+            val raw = opened.read(DocConverter.COMMENTS_PATH)?.let { String(it, Charsets.UTF_8) } ?: return
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).map {
+                val o = array.getJSONObject(it)
+                DocComment(o.optInt("n"), o.optString("a"), o.optString("d"), o.optString("t"), o.optInt("c"), o.optString("i"))
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun showDocComments() {
+        chrome.pauseHide()
+        val labels = docComments.map { c ->
+            val who = listOf(c.author, c.date).filter { it.isNotBlank() }.joinToString(" · ")
+            "💬 ${c.number}" + (if (who.isNotEmpty()) " · $who" else "") + "\n" + Bookmarks.snippet(c.text, 200)
+        }.toTypedArray()
+        KDialog(this)
+            .setTitle(tr("Comments (${docComments.size})", "মন্তব্য (${docComments.size})"))
+            .setSingleChoiceItems(labels, -1) { dialog, which ->
+                dialog.dismiss()
+                val c = docComments[which]
+                goToChapter(c.chapter, c.anchor)
+                chrome.keepVisible()
+            }
+            .setNegativeButton(tr("Close", "বন্ধ")) { _, _ -> chrome.keepVisible() }
+            .setOnCancelListener { chrome.keepVisible() }
+            .show()
+    }
+
+    private fun openBookNotes() {
+        startActivity(
+            Intent(this, NotesActivity::class.java)
+                .putExtra(NotesActivity.EXTRA_KEY, bookKey)
+                .putExtra(NotesActivity.EXTRA_TITLE, BookFormats.title(bookName))
+        )
+    }
+
+    private fun handleTool(id: Int, text: String) {
+        when (id) {
+            TOOL_NOTE -> {
+                val saved = Notes.add(this, bookKey, BookFormats.title(bookName), "e:${pageWindow.first}:${position()}", text)
+                toast(if (saved) tr("Note saved. Find it under Notes.", "নোট সংরক্ষিত হয়েছে। নোট-এ দেখুন।") else tr("Already saved.", "আগেই সংরক্ষিত আছে।"))
+            }
+            TOOL_DEFINE -> {
+                val query = java.net.URLEncoder.encode("define: " + text.take(300), "UTF-8")
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$query")).addCategory(Intent.CATEGORY_BROWSABLE))
+                } catch (_: Exception) {
+                    toast(tr("No browser is available.", "কোনো ব্রাউজার নেই।"))
+                }
+            }
+        }
+    }
+
+    private fun buildSeekPanel() {
+        seekLabel = Ui.text(this, "", 12f, android.graphics.Color.WHITE).apply { gravity = Gravity.CENTER }
+        seekBar = SeekBar(this).apply {
+            max = 1000
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val g = progress / 1000f
+                    seekLabel.text = seekText(g)
+                    liveSeek(g)
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar) {
+                    seeking = true
+                    chrome.pauseHide()
+                }
+
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    seeking = false
+                    seekTo(bar.progress / 1000f)
+                    chrome.keepVisible()
+                }
+            })
+        }
+        seekPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(6), dp(14), dp(4))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(android.graphics.Color.argb(224, 22, 29, 26))
+                setStroke(dp(1), android.graphics.Color.argb(80, 255, 255, 255))
+            }
+            elevation = dp(8).toFloat()
+            addView(seekLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(seekBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        root.addView(seekPanel, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+        ).apply {
+            marginStart = dp(16)
+            marginEnd = dp(16)
+            bottomMargin = insetBottom + dp(76)
+        })
+        chrome.attach(seekPanel)
+    }
+
+    private fun windowBytes(): Long = pageWindow.sumOf { sizes.getOrElse(it) { 0L } }.coerceAtLeast(1L)
+
+    private fun globalFraction(): Float {
+        val total = sizes.sum().coerceAtLeast(1L)
+        val before = sizes.take(pageWindow.first).sum()
+        return ((before + position() * windowBytes()) / total).coerceIn(0f, 1f)
+    }
+
+    private fun pageCountEstimate(): Int = (sizes.sum() / 2600L).toInt().coerceAtLeast(1)
+
+    private fun seekText(g: Float): String {
+        val pages = pageCountEstimate()
+        val page = (g * (pages - 1)).toInt() + 1
+        return tr("Page $page of $pages · ${(g * 100).toInt()}%", "পৃষ্ঠা $page / $pages · ${(g * 100).toInt()}%")
+    }
+
+    private fun updateSeek() {
+        if (!::seekBar.isInitialized || seeking || sizes.isEmpty() || !::web.isInitialized) return
+        val g = globalFraction()
+        seekBar.progress = (g * 1000).toInt()
+        seekLabel.text = seekText(g)
+    }
+
+    private fun chapterFor(target: Long): Int {
+        var acc = 0L
+        for (i in sizes.indices) {
+            if (acc + sizes[i] > target || i == sizes.lastIndex) return i
+            acc += sizes[i]
+        }
+        return 0
+    }
+
+    private fun liveSeek(g: Float) {
+        val total = sizes.sum().coerceAtLeast(1L)
+        val target = (g * total).toLong()
+        if (chapterFor(target) !in pageWindow) return
+        val before = sizes.take(pageWindow.first).sum()
+        scrollToRatio(((target - before) / windowBytes().toFloat()).coerceIn(0f, 1f))
+    }
+
+    private fun seekTo(g: Float) {
+        val total = sizes.sum().coerceAtLeast(1L)
+        val target = (g * total).toLong()
+        val chapterIndex = chapterFor(target)
+        if (chapterIndex in pageWindow) {
+            liveSeek(g)
+            return
+        }
+        val window = EpubWindow.range(sizes, chapterIndex, continuous)
+        val before = sizes.take(window.first).sum()
+        val size = window.sumOf { sizes.getOrElse(it) { 0L } }.coerceAtLeast(1L)
+        openWindow(chapterIndex, ((target - before) / size.toFloat()).coerceIn(0f, 1f), null)
     }
 
     private fun updateChapterLabel() {
@@ -848,6 +1101,8 @@ class EpubReaderActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val TOOL_NOTE = 9101
+        private const val TOOL_DEFINE = 9102
         private const val HOST = "kontho-epub.local"
         private const val WINDOW_PREFIX = "__book__/"
     }

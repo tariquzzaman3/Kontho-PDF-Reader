@@ -17,7 +17,9 @@ enum class ReaderAction(val id: String, val icon: Int, val en: String, val bn: S
     SHARE("share", R.drawable.ic_share, "Share", "শেয়ার"),
     DOWNLOAD("download", R.drawable.ic_download, "Download", "ডাউনলোড"),
     CONTENTS("contents", R.drawable.ic_book, "Contents", "সূচিপত্র"),
-    BOOKMARKS("bookmarks", R.drawable.ic_bookmark, "Bookmarks & highlights", "বুকমার্ক ও হাইলাইট"),
+    BOOKMARKS("bookmarks", R.drawable.ic_bookmark, "Bookmarks", "বুকমার্ক"),
+    NOTES("notes", R.drawable.ic_note, "Notes", "নোট"),
+    LONG_PRESS("long_press", R.drawable.ic_edit, "Long-press text tools", "লং-প্রেস লেখার টুল"),
     SLEEP_TIMER("sleep_timer", R.drawable.ic_sleep, "Sleep timer", "স্লিপ টাইমার"),
     COMMENTS("comments", R.drawable.ic_comment, "Comments", "মন্তব্য"),
     TEXT_SIZE("text_size", R.drawable.ic_text_size, "Text size / zoom", "লেখার আকার / জুম"),
@@ -30,7 +32,8 @@ enum class ReaderAction(val id: String, val icon: Int, val en: String, val bn: S
     fun label(context: Context): String = if (Ui.isBangla(context)) bn else en
 
     fun appliesTo(kind: BookKind): Boolean = when (this) {
-        COMMENTS -> kind == BookKind.PDF
+        COMMENTS -> kind != BookKind.COMIC
+        LONG_PRESS -> kind != BookKind.COMIC
         TEXT_SIZE -> kind != BookKind.COMIC
         PRINT -> kind == BookKind.PDF
         else -> true
@@ -77,11 +80,11 @@ class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
 
     companion object {
         val DEFAULT = ReaderLayout(mapOf(
-            ReaderZone.LEFT to listOf(ReaderAction.CONTENTS, ReaderAction.BOOKMARKS, ReaderAction.COMMENTS, ReaderAction.TEXT_SIZE),
+            ReaderZone.LEFT to listOf(ReaderAction.CONTENTS, ReaderAction.BOOKMARKS, ReaderAction.NOTES, ReaderAction.COMMENTS, ReaderAction.TEXT_SIZE),
             ReaderZone.BOTTOM to listOf(
                 ReaderAction.READ_ALOUD, ReaderAction.SLEEP_TIMER, ReaderAction.ROTATE, ReaderAction.SHARE, ReaderAction.DOWNLOAD
             ),
-            ReaderZone.RIGHT to listOf(ReaderAction.THEME, ReaderAction.DIRECTION)
+            ReaderZone.RIGHT to listOf(ReaderAction.THEME, ReaderAction.DIRECTION, ReaderAction.LONG_PRESS)
         ))
 
         fun parse(text: String?): ReaderLayout {
@@ -109,17 +112,20 @@ class ReaderLayout(zones: Map<ReaderZone, List<ReaderAction>>) {
         private const val LEGACY_KEY = "reader_buttons"
 
         private const val MIGRATED = "reader_layout_added_v2"
+        private const val MIGRATED_3 = "reader_layout_added_v3"
 
         fun load(context: Context): ReaderLayout {
             val prefs = context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE)
             val saved = prefs.getString(KEY, null)
             val legacy = prefs.getString(LEGACY_KEY, null)
-            if ((saved != null || legacy != null) && !prefs.getBoolean(MIGRATED, false)) {
+            if ((saved != null || legacy != null) && !prefs.getBoolean(MIGRATED_3, false)) {
                 var layout = if (saved != null) parse(saved) else fromLegacyBottom(legacy)
+                if (layout.zoneOf(ReaderAction.NOTES) == null) layout = layout.place(ReaderAction.NOTES, ReaderZone.LEFT)
+                if (layout.zoneOf(ReaderAction.LONG_PRESS) == null) layout = layout.place(ReaderAction.LONG_PRESS, ReaderZone.RIGHT)
                 if (layout.zoneOf(ReaderAction.BOOKMARKS) == null) layout = layout.place(ReaderAction.BOOKMARKS, ReaderZone.LEFT)
                 if (layout.zoneOf(ReaderAction.SLEEP_TIMER) == null) layout = layout.place(ReaderAction.SLEEP_TIMER, ReaderZone.BOTTOM)
                 if (layout.zoneOf(ReaderAction.DIRECTION) == null) layout = layout.place(ReaderAction.DIRECTION, ReaderZone.RIGHT)
-                prefs.edit().putString(KEY, layout.serialize()).putBoolean(MIGRATED, true).apply()
+                prefs.edit().putString(KEY, layout.serialize()).putBoolean(MIGRATED, true).putBoolean(MIGRATED_3, true).apply()
                 return layout
             }
             saved?.let { return parse(it) }
@@ -159,5 +165,18 @@ object KeepAwake {
         if (on) "বই খোলা থাকা অবস্থায় স্ক্রিন চালু থাকবে।" else "স্ক্রিন জাগিয়ে রাখার বিকল্প বন্ধ করা হয়েছে।"
     } else {
         if (on) "The screen will stay awake while a book is open." else "Keep screen awake is turned off."
+    }
+}
+
+object LongPressTools {
+    private const val KEY = "longpress_tools"
+
+    fun enabled(context: Context): Boolean =
+        context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+
+    fun toggle(context: Context): Boolean {
+        val next = !enabled(context)
+        context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, next).apply()
+        return next
     }
 }
