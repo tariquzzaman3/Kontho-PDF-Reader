@@ -84,3 +84,13 @@ class ProgressAndSnippetTest {
         assertEquals(5, Bookmarks.snippet("abcdefghij", 5).length)
     }
 }
+
+class CommentsJsonTest {
+    @Test fun escapesQuotesAndNewlines() {
+        val json = DocConverter.commentsJson(listOf(DocConverter.DocComment(1, "A \"B\"", "2026-01-02", "line1\nline2", 0, "kc1")))
+        assertTrue(json.startsWith("[{\"n\":1"))
+        assertTrue(json.contains("A \\\"B\\\""))
+        assertTrue(json.contains("line1\\nline2"))
+        assertTrue(json.contains("\"i\":\"kc1\""))
+    }
+}

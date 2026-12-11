@@ -12,23 +12,72 @@ import java.io.File
 object BookCovers {
     fun load(context: Context, uri: Uri, name: String, maxWidth: Int, maxHeight: Int): Bitmap? {
         val extension = BookFormats.extensionOf(name)
-        if (extension == "txt" || extension == "docx") return null
         return try {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
 
                 val file = File("/proc/self/fd/${descriptor.fd}")
-                val bytes = if (extension == "epub") epubCover(file) else comicCover(file)
-                bytes?.let { decode(it, maxWidth, maxHeight) }
+                val title = BookFormats.title(name)
+                when (extension) {
+                    "txt" -> CoverPage.render(title, textParagraphs(file), maxWidth, maxHeight)
+                    "docx" -> CoverPage.render(title, docxParagraphs(file), maxWidth, maxHeight)
+                    "epub" -> epubCover(file)?.let { decode(it, maxWidth, maxHeight) }
+                        ?: CoverPage.render(title, epubParagraphs(file), maxWidth, maxHeight)
+                    else -> comicCover(file)?.let { decode(it, maxWidth, maxHeight) }
+                }
             }
         } catch (_: Throwable) {
             null
         }
     }
 
+    private fun textParagraphs(file: File): List<String> {
+        val head = file.inputStream().use { input ->
+            val buffer = ByteArray(24 * 1024)
+            val read = input.read(buffer).coerceAtLeast(0)
+            buffer.copyOf(read)
+        }
+        return DocConverter.paragraphs(DocConverter.decodeText(head)).take(14)
+    }
+
+    private fun docxParagraphs(file: File): List<String> {
+        val zip = java.util.zip.ZipFile(file)
+        try {
+            val entry = zip.getEntry("word/document.xml") ?: return emptyList()
+            val head = zip.getInputStream(entry).use { input ->
+                val buffer = ByteArray(300 * 1024)
+                var total = 0
+                while (total < buffer.size) {
+                    val read = input.read(buffer, total, buffer.size - total)
+                    if (read <= 0) break
+                    total += read
+                }
+                buffer.copyOf(total)
+            }
+            return DocConverter.plainParagraphs(head).take(14)
+        } finally {
+            zip.close()
+        }
+    }
+
+    private fun epubParagraphs(file: File): List<String> {
+        val book = EpubBook.open(file)
+        try {
+            val out = ArrayList<String>()
+            for (path in book.spine.take(4)) {
+                val html = book.read(path)?.let { String(it, Charsets.UTF_8) } ?: continue
+                out += EpubText.paragraphs(html, 400)
+                if (out.size >= 14) break
+            }
+            return out.take(14)
+        } finally {
+            book.close()
+        }
+    }
+
     private fun epubCover(file: File): ByteArray? {
         val book = EpubBook.open(file)
         try {
-            val path = book.coverImagePath() ?: return null
+            val path = book.declaredCoverPath() ?: return null
             return book.read(path)
         } finally {
             book.close()

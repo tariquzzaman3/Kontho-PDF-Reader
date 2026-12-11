@@ -209,7 +209,8 @@ class ComicReaderActivity : ComponentActivity() {
                     (it == ReaderAction.KEEP_AWAKE && KeepAwake.enabled(this)) ||
                         (it == ReaderAction.READ_ALOUD && narrating) ||
                         (it == ReaderAction.SLEEP_TIMER && SleepTimer.active())
-                }
+                },
+                isVisible = { it != ReaderAction.SLEEP_TIMER || narrating }
             )
         )
         sliderBar = LinearLayout(this).apply {

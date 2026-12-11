@@ -27,13 +27,13 @@ object ReaderBookmarksDialog {
 
         fun rebuild() {
             list.removeAllViews()
-            val items = Bookmarks.list(activity, bookKey).sortedBy { it.at }
+            val items = Bookmarks.list(activity, bookKey).filter { !it.isHighlight }.sortedBy { it.at }
             if (items.isEmpty()) {
                 list.addView(
                     Ui.text(
                         activity,
-                        if (bn) "এখনও কিছু সংরক্ষণ করা হয়নি। পড়ার সময় মেনু থেকে বুকমার্ক যোগ করুন।"
-                        else "Nothing saved yet. Add a bookmark from the menu while reading.",
+                        if (bn) "এখনও কোনো বুকমার্ক নেই। যোগ করতে উপরের বোতামে চাপুন।"
+                        else "No bookmarks yet. Tap the button above to add one.",
                         14f, palette.textMuted
                     ).apply { setPadding(dp(4), dp(12), dp(4), dp(12)) }
                 )
@@ -52,7 +52,7 @@ object ReaderBookmarksDialog {
                 }
                 val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
                 texts.addView(Ui.text(
-                    activity, (if (item.isHighlight) "🖍 " else "🔖 ") + item.label, 14.5f, palette.text, bold = true
+                    activity, "🔖 " + item.label, 14.5f, palette.text, bold = true
                 ))
                 if (item.text.isNotBlank()) {
                     texts.addView(Ui.text(activity, item.text, 13f, palette.textMuted).apply { maxLines = 3 })
@@ -85,7 +85,7 @@ object ReaderBookmarksDialog {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)).apply { topMargin = dp(8) })
 
         dialog = KDialog(activity)
-            .setTitle(if (bn) "বুকমার্ক ও হাইলাইট" else "Bookmarks & highlights")
+            .setTitle(if (bn) "বুকমার্ক" else "Bookmarks")
             .setView(box)
             .setOnCancelListener { onClosed() }
             .setNegativeButton(if (bn) "বন্ধ" else "Close") { _, _ -> onClosed() }

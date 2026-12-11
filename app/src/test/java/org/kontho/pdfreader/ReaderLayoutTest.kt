@@ -9,7 +9,7 @@ class ReaderLayoutTest {
     @Test
     fun defaultKeepsSideButtonsWhereTheyWere() {
         val d = ReaderLayout.DEFAULT
-        assertEquals(listOf(ReaderAction.THEME, ReaderAction.DIRECTION), d.inZone(ReaderZone.RIGHT))
+        assertEquals(listOf(ReaderAction.THEME, ReaderAction.DIRECTION, ReaderAction.LONG_PRESS), d.inZone(ReaderZone.RIGHT))
         assertEquals(ReaderAction.CONTENTS, d.inZone(ReaderZone.LEFT).first())
         assertEquals(ReaderAction.READ_ALOUD, d.inZone(ReaderZone.BOTTOM).first())
     }
@@ -97,5 +97,14 @@ class ReaderLayoutNewButtonsTest {
         assertEquals(ReaderZone.LEFT, d.zoneOf(ReaderAction.BOOKMARKS))
         assertEquals(ReaderZone.BOTTOM, d.zoneOf(ReaderAction.SLEEP_TIMER))
         assertEquals(ReaderZone.RIGHT, d.zoneOf(ReaderAction.DIRECTION))
+    }
+}
+
+class ReaderLayoutNotesTest {
+    @Test
+    fun defaultHasNotesAndLongPress() {
+        val d = ReaderLayout.DEFAULT
+        assertEquals(ReaderZone.LEFT, d.zoneOf(ReaderAction.NOTES))
+        assertEquals(ReaderZone.RIGHT, d.zoneOf(ReaderAction.LONG_PRESS))
     }
 }

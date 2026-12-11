@@ -205,6 +205,24 @@ object ReaderControls {
             for (z in ReaderZone.values()) chip(z.label(activity), zone == z, z)
             chip(t("Off", "বন্ধ"), zone == null, null)
             card.addView(chips)
+            if (action == ReaderAction.LONG_PRESS) {
+                val tick = Ui.text(activity, "", 13.5f, palette.text, bold = true).apply {
+                    setPadding(dp(4), dp(10), dp(4), dp(4))
+                    isClickable = true
+                    isFocusable = true
+                }
+                fun label() {
+                    tick.text = (if (LongPressTools.enabled(activity)) "☑  " else "☐  ") +
+                        t("Enable long-press text tools", "লং-প্রেস লেখার টুল চালু রাখুন")
+                }
+                label()
+                tick.setOnClickListener {
+                    LongPressTools.toggle(activity)
+                    label()
+                    onChanged()
+                }
+                card.addView(tick)
+            }
             list.addView(card, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) })
