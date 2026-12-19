@@ -1,7 +1,7 @@
 # Kontho Reader Privacy Policy
 
 **Effective date:** October 25, 2026  
-**Developer/contact:** Tariquzzaman3 — [repository issues](https://github.com/tariquzzaman3/Kontho-PDF-Reader/issues)
+**Developer/contact:** noorTQ — [repository issues](https://github.com/noorTQ/KonthoReader/issues)
 
 ## Information handled by the app
 
@@ -39,4 +39,4 @@ Kontho does not include a child-directed account or advertising system. This pol
 
 ## Contact
 
-For privacy questions, contact the developer through [Kontho Reader repository issues](https://github.com/tariquzzaman3/Kontho-PDF-Reader/issues).
+For privacy questions, contact the developer through [Kontho Reader repository issues](https://github.com/noorTQ/KonthoReader/issues).

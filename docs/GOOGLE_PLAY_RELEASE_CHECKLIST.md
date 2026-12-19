@@ -26,7 +26,7 @@ The action creates the keystore under the runner's temporary directory. If any o
 - [ ] Create the app entry and confirm the package name is exactly `org.kontho.pdfreader`.
 - [ ] Set up app signing / Play App Signing and upload a signed AAB.
 - [ ] Complete the Data safety form accurately, including the OCR-model download and the behavior of the user's selected Android TTS engine.
-- [ ] Add the privacy-policy URL: https://github.com/tariquzzaman3/Kontho-PDF-Reader/blob/main/docs/privacy-policy.md
+- [ ] Add the privacy-policy URL: https://github.com/noorTQ/KonthoReader/blob/main/docs/privacy-policy.md
 - [ ] Complete app access, ads declaration (the current build has no ads), target-audience, content-rating, and any other required App content declarations.
 - [ ] Add store listing text, developer contact details, a 512 × 512 PNG app icon, feature graphic, screenshots, and localized Bangla/English listing information as desired.
 - [ ] Test with Play internal/closed testing as required by the Play Console account, fix issues, and then submit for review.
