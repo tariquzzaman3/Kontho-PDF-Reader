@@ -4,7 +4,7 @@
 
 **A free, open-source, ad-free Android reader built for Bangla books.** Read PDF, EPUB, Word, Excel, CSV, TXT and comics (CBZ/CBR), and listen to them in Bangla, English or Arabic.
 
-**[⬇️ Download the latest APK](https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases/latest)**
+**[⬇️ Download the latest APK](https://github.com/noorTQ/KonthoReader/releases/latest)**
 
 <p align="center">
   <img src="docs/images/read-aloud.jpg" width="190" alt="Read aloud">
@@ -27,7 +27,7 @@
 
 ## Install
 
-Download the APK from the [latest release](https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases/latest), open it and allow installation when Android asks. Kontho can check for updates itself (Settings → Updates). Each release includes `APK-SHA256SUMS.txt` so you can verify the file.
+Download the APK from the [latest release](https://github.com/noorTQ/KonthoReader/releases/latest), open it and allow installation when Android asks. Kontho can check for updates itself (Settings → Updates). Each release includes `APK-SHA256SUMS.txt` so you can verify the file.
 
 ## Privacy
 

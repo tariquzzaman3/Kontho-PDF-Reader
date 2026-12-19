@@ -10,9 +10,9 @@ class GithubReleaseCheckerTest {
     fun readsTagFromAbsoluteAndRelativeRedirects() {
         assertEquals(
             "v0.7.3",
-            GithubReleaseChecker.tagFromLocation("https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases/tag/v0.7.3")
+            GithubReleaseChecker.tagFromLocation("https://github.com/noorTQ/KonthoReader/releases/tag/v0.7.3")
         )
-        assertEquals("v0.7.3", GithubReleaseChecker.tagFromLocation("/tariquzzaman3/Kontho-PDF-Reader/releases/tag/v0.7.3"))
+        assertEquals("v0.7.3", GithubReleaseChecker.tagFromLocation("/noorTQ/KonthoReader/releases/tag/v0.7.3"))
     }
 
     @Test

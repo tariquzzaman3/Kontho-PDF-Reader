@@ -11,7 +11,7 @@ class AboutActivity : PageActivity() {
             "Read PDF, EPUB, Word, Excel, CSV, TXT and comics (CBZ, CBR), keep comments and notes, use Bengali, English and Arabic text scan on PDFs, and listen through your phone's voices.",
             "PDF, EPUB, Word, Excel, CSV, TXT ও কমিক (CBZ, CBR) পড়ুন, মন্তব্য ও নোট রাখুন, PDF-এ বাংলা, ইংরেজি ও আরবি লেখা স্ক্যান ব্যবহার করুন এবং ফোনের কণ্ঠে শুনুন।"
         ))
-        button(t("GitHub project", "GitHub প্রকল্প")) { openLink("https://github.com/tariquzzaman3/Kontho-PDF-Reader") }
+        button(t("GitHub project", "GitHub প্রকল্প")) { openLink("https://github.com/noorTQ/KonthoReader") }
 
         section(t("LICENSE AND CREDITS", "লাইসেন্স ও কৃতজ্ঞতা"))
         paragraph(t(
@@ -25,7 +25,7 @@ class AboutActivity : PageActivity() {
                 "সোর্স কোড ও পূর্ণ বিবরণ GitHub-এ আছে।"
         ))
         button(t("Source and notices", "সোর্স ও বিবরণ")) {
-            openLink("https://github.com/tariquzzaman3/Kontho-PDF-Reader/blob/main/THIRD_PARTY_NOTICES.md")
+            openLink("https://github.com/noorTQ/KonthoReader/blob/main/THIRD_PARTY_NOTICES.md")
         }
 
         section(t("PRIVACY POLICY", "গোপনীয়তা নীতি"))
@@ -44,7 +44,7 @@ class AboutActivity : PageActivity() {
         ))
         paragraph(t("Contact: GitHub repository issues.", "যোগাযোগ: GitHub repository issues।"), muted = true)
         button(t("Open full policy online", "অনলাইনে সম্পূর্ণ নীতি খুলুন")) {
-            openLink("https://github.com/tariquzzaman3/Kontho-PDF-Reader/blob/main/docs/privacy-policy.md")
+            openLink("https://github.com/noorTQ/KonthoReader/blob/main/docs/privacy-policy.md")
         }
     }
 }

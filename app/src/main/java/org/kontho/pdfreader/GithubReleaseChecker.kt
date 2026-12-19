@@ -23,10 +23,10 @@ data class UpdateCheckResult(
 }
 
 object GithubReleaseChecker {
-    const val RELEASES_URL = "https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases"
-    private const val LATEST_PAGE = "https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases/latest"
+    const val RELEASES_URL = "https://github.com/noorTQ/KonthoReader/releases"
+    private const val LATEST_PAGE = "https://github.com/noorTQ/KonthoReader/releases/latest"
     private const val RELEASES_API =
-        "https://api.github.com/repos/tariquzzaman3/Kontho-PDF-Reader/releases/latest"
+        "https://api.github.com/repos/noorTQ/KonthoReader/releases/latest"
 
     fun check(context: Context, callback: (UpdateCheckResult) -> Unit) {
         val appContext = context.applicationContext
@@ -122,7 +122,7 @@ object GithubReleaseChecker {
             }
 
             val releaseUrl = release.optString("html_url")
-                .takeIf { it.startsWith("https://github.com/tariquzzaman3/Kontho-PDF-Reader/releases/") }
+                .takeIf { it.startsWith("https://github.com/noorTQ/KonthoReader/releases/", ignoreCase = true) }
                 ?: RELEASES_URL
 
             return UpdateCheckResult(
@@ -166,7 +166,7 @@ object GithubReleaseChecker {
     }
 
     private fun fetchNotes(version: String): String? = try {
-        val url = "https://raw.githubusercontent.com/tariquzzaman3/Kontho-PDF-Reader/main/docs/RELEASE_NOTES_$version.md"
+        val url = "https://raw.githubusercontent.com/noorTQ/KonthoReader/main/docs/RELEASE_NOTES_$version.md"
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
             readTimeout = 8_000
@@ -197,7 +197,7 @@ object GithubReleaseChecker {
             url.userInfo == null &&
             url.query == null &&
             url.ref == null &&
-            url.path.startsWith("/tariquzzaman3/Kontho-PDF-Reader/releases/download/") &&
+            url.path.startsWith("/noorTQ/KonthoReader/releases/download/", ignoreCase = true) &&
             url.path.endsWith(".apk", ignoreCase = true)
     } catch (_: Exception) {
         false
