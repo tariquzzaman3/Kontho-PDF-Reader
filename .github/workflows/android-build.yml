@@ -99,7 +99,7 @@ jobs:
 
       # Pinned by version tag; replace with the commit SHA like the other actions.
       - name: Run tests on an Android emulator
-        uses: reactivecircus/android-emulator-runner@v2.34.0
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 34
           arch: x86_64
