@@ -1,6 +1,10 @@
+> **This project has moved.** Kontho Reader now lives at **[github.com/noorTQ/KonthoReader](https://github.com/noorTQ/KonthoReader)** — please use that repository for downloads, issues and pull requests. This repository is archived and read-only; it is kept only so old links and existing installs keep working.
+>
+> এই প্রকল্পটি সরে গেছে। কণ্ঠ রিডার এখন থেকে **[github.com/noorTQ/KonthoReader](https://github.com/noorTQ/KonthoReader)**-এ আছে — ডাউনলোড, ইস্যু ও পুল রিকোয়েস্টের জন্য ওখানেই যান। এই রিপোজিটরিটি আর্কাইভড ও রিড-ওনলি; শুধু পুরনো লিংক ও ইতিমধ্যে ইনস্টল করা অ্যাপের আপডেট চালু রাখতে রাখা হয়েছে।
+
 <p align="center"><img src="docs/images/banner.png" alt="Kontho Reader: Bangla books, ad-free" width="720"></p>
 
-# Kontho Reader (কণ্ঠ)
+# Kontho Reader (কণ্ঠ) — archived, moved to noorTQ/KonthoReader
 
 **A free, open-source, ad-free Android reader built for Bangla books.** Read PDF, EPUB, Word, Excel, CSV, TXT and comics (CBZ/CBR), and listen to them in Bangla, English or Arabic.
 

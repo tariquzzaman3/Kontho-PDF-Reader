@@ -1,0 +1,8 @@
+*{margin:0;box-sizing:border-box}
+body{background:#0d1513;font-family:'FreeSans','DejaVu Sans',sans-serif;color:#fff;overflow:hidden}
+.phone{position:absolute;border-radius:34px;overflow:hidden;border:5px solid #26332f;box-shadow:0 18px 50px rgba(0,0,0,.55);background:#000}
+.phone img{width:100%;display:block}
+.g{color:#5fd1a8}
+.tag{font-weight:700}
+.pill{display:inline-block;background:#16302a;color:#8fe3c4;border-radius:999px;padding:6px 16px;font-size:21px;margin:0 8px 10px 0}
+.logo{border-radius:26px}
